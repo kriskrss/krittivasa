@@ -1,0 +1,43 @@
+# Krittivasa: The Night of Kashi
+
+One level of a 3D action adventure about Shiva and Gajasura, in the manner of Raji.
+It runs in a browser with nothing to install. From this folder:
+
+```bash
+python3 -m http.server 8123
+```
+
+Then open http://localhost:8123
+
+| | Keyboard | Controller (Xbox) | Phone |
+|---|---|---|---|
+| Walk | `W A S D` or arrows | Left stick | Stick |
+| Strike, up to three in a row | `J` or click | X | Strike |
+| Throw the trishul | `K` or right click | Y | Throw |
+| Leap | `Space` | A | Leap |
+| Dodge | `Shift` or `L` | B | Dodge |
+| Damaru, when the blue bar is half full | `F` | LB or RB | Damaru |
+| Turn a wheel | `E` | D-pad up | Turn |
+| Pause | `Esc` or `P` | Start | - |
+
+## Files
+
+The story, its source and the rules of the level are in [docs/DESIGN.md](docs/DESIGN.md).
+
+| | |
+|---|---|
+| `src/sim.js`, `src/level.js` | The rules and the layout, with no drawing |
+| `src/main.js`, `world.js`, `actors.js` | Drawing, story cards, scenery, how the figures move |
+| `src/input.js`, `src/sound.js` | Controls and sound |
+| `art/sheets`, `art/figures` | The painted model sheets and the measurements taken from them |
+| `tools/playtest.js` | Plays the whole level by script: `node tools/playtest.js 40` |
+| `tools/sheet_mesh.py`, `rig_model.py` | Turn a painted sheet into a 3D figure with a skeleton |
+| `tools/make_audio.py`, `synth.py` | Make the music (raga Bhairav) and sounds |
+
+Figures: `python tools/sheet_mesh.py art/sheets/shiva.jpg art/figures/shiva.json /tmp/shiva.npz`,
+then `blender -b --python tools/rig_model.py -- shiva /tmp/shiva.npz 20000`.
+`synth.py` reads its recorded instruments from the baby-hanuman-platformer folder beside this one.
+
+## Credits
+
+Three.js (MIT, `lib/`). Paintings made with Muse. Instruments from MuseScore General (MIT).

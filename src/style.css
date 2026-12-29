@@ -1,0 +1,27 @@
+:root { --gold: #e9b45c; --night: #0b1030; --cream: #fbeed3; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--cream); font: 18px/1.5 "Iowan Old Style", Palatino, Georgia, serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+[hidden] { display: none !important; }
+.bar { height: 12px; border: 1px solid var(--gold); border-radius: 7px; background: #0b1030b0; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 100%; transform-origin: left; background: #c8452f; }
+#hud > .bar { position: fixed; left: calc(20px + env(safe-area-inset-left)); width: min(260px, 34vw); }
+.life { top: 20px; } .tapas { top: 38px; height: 8px !important; } .tapas i { background: #63b7e6; } .tapas.ready { box-shadow: 0 0 12px #63b7e6; }
+#bossBar { position: fixed; left: 50%; bottom: 26px; width: min(560px, 60vw); transform: translateX(-50%); text-align: center; }
+#hint { position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%); margin: 0; width: max-content; max-width: 86vw; text-align: center; font-size: 22px; text-shadow: 0 2px 8px #000, 0 0 2px #000; opacity: 0; transition: opacity .4s; pointer-events: none; }
+#hint.on { opacity: 1; }
+.card { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 24px; background: linear-gradient(#0b103000, #0b1030d0); }
+#card:not(.story) { justify-content: flex-start; padding-top: 9vh; background: linear-gradient(#0b1030b0, #0b103000 55%); }
+.card h1 { margin: 0; font-size: clamp(44px, 9vw, 96px); font-weight: 500; letter-spacing: .04em; color: var(--gold); text-shadow: 0 4px 30px #000; }
+.card p { margin: 0; max-width: 34em; font-size: 22px; text-shadow: 0 2px 8px #000; }
+.card button { margin-top: 12px; padding: 12px 38px; font: inherit; font-size: 22px; color: var(--night); background: var(--gold); border: 0; border-radius: 4px; cursor: pointer; }
+.card button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+#stick { position: fixed; left: calc(26px + env(safe-area-inset-left)); bottom: 26px; width: 128px; height: 128px; border: 2px solid #e9b45c90; border-radius: 50%; background: #0b103060; }
+#stick i { position: absolute; left: 38px; top: 38px; width: 48px; height: 48px; border-radius: 50%; background: #e9b45cc0; }
+#touch button { position: fixed; width: 72px; height: 72px; border-radius: 50%; border: 2px solid #e9b45c90; background: #0b103090; color: var(--cream); font: 14px Georgia, serif; }
+#touch [data-key=attack] { right: 104px; bottom: 26px; } #touch [data-key=jump] { right: 22px; bottom: 58px; } #touch [data-key=dash] { right: 186px; bottom: 26px; }
+#touch [data-key=throw] { right: 104px; bottom: 108px; } #touch [data-key=drum] { right: 22px; bottom: 140px; } #touch [data-key=use] { right: 186px; bottom: 108px; }
+.card.story { justify-content: flex-end; padding-bottom: 7vh; background-size: cover; background-position: center 12%; }
+@media (max-height: 460px) { .card h1 { font-size: 44px; } #hint { font-size: 17px; bottom: 6%; max-width: 44vw; } .card.story { padding-bottom: 14px; } .card.story p { font-size: 18px; } #touch button { width: 62px; height: 62px; font-size: 12px; } }
+@media (orientation: portrait) { #hint { bottom: 250px; font-size: 19px; } }
+.card.story p { font-size: clamp(20px, 2.6vw, 30px); }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Krittivasa: The Night of Kashi</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%230b1030%22/><path d=%22M16 3v26M8 5c-2 6 0 11 8 11s10-5 8-11%22 stroke=%22%23e9b45c%22 stroke-width=%222.6%22 fill=%22none%22/></svg>">
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div class="bar life"><i></i></div><div class="bar tapas"><i></i></div>
+  <div id="bossBar" hidden><span>Gajasura</span><div class="bar"><i></i></div></div>
+</div>
+<p id="hint" role="status"></p>
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button data-key="attack">Strike</button><button data-key="throw">Throw</button><button data-key="jump">Leap</button>
+  <button data-key="dash">Dodge</button><button data-key="drum">Damaru</button><button data-key="use" hidden>Turn</button>
+</div>
+<div id="card" class="card"><h1>Krittivasa</h1><p id="cardText">The Night of Kashi</p><button id="go">Begin</button></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
