@@ -1,7 +1,7 @@
 # Krittivasa: The Night of Kashi
 
-One playable level of a 3D action adventure in the manner of Raji: a high camera, painted
-surfaces, light-footed fighting, leaps, a turning-stone puzzle and a great enemy at the end.
+One playable level of a 3D action adventure in the manner of Raji: a wide camera and a small hero, one
+colour of light for each place, painted surfaces, light-footed fighting, leaps, a turning-stone puzzle and a great enemy at the end.
 The characters, story and art are our own.
 
 ## Story (Shiva Purana, Rudra Samhita, Yuddha Khanda, chapter 57)
@@ -14,20 +14,26 @@ The characters, story and art are our own.
 - He asked Shiva to wear his hide, and to be called Krittivasa, "clad in hide". Shiva agreed, and
   said his body would become the linga Krittivaseshvara in Kashi.
 
-Ours, not the Purana's: the soldiers, the three rings, the pillars, and the order of places.
+Ours, not the Purana's: the devotee and Shiva coming through him, the soldiers, the three rings, the pillars, and the order of places.
 
 ## How Shiva is shown
 
-Calm, with a closed mouth; anger only in the eyes. He never dies: when his strength is gone he
-wakes at the last lit shrine. The end is a blessing, not a kill, and there is no blood.
+The player is a human devotee, never Shiva himself. Against Gajasura he fills the bar and calls, and
+Shiva is present for a few seconds: he cannot be hurt, and Brahma's boon does not hold against him.
+Calm, with a closed mouth; anger only in the eyes. When the devotee's strength is gone he wakes at
+the last lit shrine. The end is a blessing, not a kill, and there is no blood. No glow over Shiva's face.
 
 ## The level
 
 Landing, steps, first court (fight), broken causeway (leaps), court of the three rings (puzzle),
 bridge, bell court (fight with archers and a brute), steps, temple court (Gajasura).
 
-Gajasura cannot be worn down while he stands. Make him charge into a pillar, strike while he is
-down, and at the last throw the trishul.
+The devotee cannot wear Gajasura down while he stands. Make him charge into a pillar, strike while he
+is down, call Shiva when the bar is full, and at the last throw Shiva's trishul.
+
+The evening passes on the way: sunset at the landing, rose over the causeway, violet at the rings, blue
+hour in the bell court, midnight and a full moon in the temple court. `MOODS` in `src/world.js` holds
+the light, the air and the camera of each place.
 
 ## Files
 

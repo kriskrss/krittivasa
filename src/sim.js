@@ -12,6 +12,8 @@ export const RULES = {
   ],
   throw: { speed: 24, range: 13, hurt: 16, reach: 1.1 },
   damaru: { cost: 50, reach: 7, stun: 2.6, hurt: 6 },
+  // Shiva comes when the bar is full, only against Gajasura, and stays a while
+  shiva: { time: 8.5, hurt: 1.25, speed: 1.15, reach: 1.25, fell: 40 },
   safeAfterHurt: 1.0, safeAfterWaking: 2.0,
 };
 const FOES = {
@@ -19,7 +21,7 @@ const FOES = {
   bow: { hp: 28, speed: 2.8, reach: 12, windup: 0.8, rest: 1.7, hurt: 10, r: 0.45, push: 1 },
   brute: { hp: 120, speed: 2.3, reach: 3.0, windup: 0.95, rest: 1.5, hurt: 24, r: 0.8, push: 0.2 },
 };
-const BOSS_HP = 400;
+const BOSS_HP = 700;
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turnTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 export const angleGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -43,7 +45,7 @@ export class Game {
     const s = this.level.shrines[this.shrine], y = this.floor(s.x, s.z, 99);
     Object.assign(this.player, { x: s.x, y, z: s.z, vx: 0, vy: 0, vz: 0, ground: true, air: 0, hp: this.player.maxHp,
       dash: 0, dashWait: 0, safe: RULES.safeAfterWaking, hurtTime: 0, attack: null, combo: 0, jumpWish: 0, attackWish: 0,
-      trishul: null, drum: 0, facing: Math.PI });
+      trishul: null, drum: 0, shiva: 0, facing: Math.PI });
     this.shots = []; this.foes = []; this.say("wake");
     if (this.fight) { this.level.gates[this.level.fights[this.fight.index].gate].open = false; this.fight = null; }
     if (this.boss) { this.boss = null; for (const p of this.level.pillars) p.broken = false; }
@@ -117,7 +119,12 @@ export class Game {
       p.trishul = { x: p.x, y: p.y + 1.2, z: p.z, dx: Math.sin(p.facing), dz: Math.cos(p.facing), gone: 0, back: false, hit: new Set() };
       this.say("throw");
     }
-    if (input.drum && p.tapas >= R.damaru.cost && !p.hurtTime) {
+    if (p.shiva && !(this.boss && this.boss.act === "last")) {              // he stays until the bar has run down, or until it is finished
+      p.shiva = Math.max(0, p.shiva - dt); p.tapas = 100 * p.shiva / R.shiva.time; if (!p.shiva) this.say("leave");
+    }
+    if (input.drum && this.boss) {
+      if (p.tapas >= 100 && !p.shiva && !p.hurtTime) { p.shiva = R.shiva.time; p.drum = 0.7; p.attack = null; this.shots = []; this.say("shiva"); }
+    } else if (input.drum && p.tapas >= R.damaru.cost && !p.hurtTime) {
       p.tapas -= R.damaru.cost; p.drum = 0.6; p.safe = Math.max(p.safe, 0.6); this.say("damaru");
       for (const f of this.foes) if (f.hp > 0 && near(p, f) < R.damaru.reach) { this.hurtFoe(f, R.damaru.hurt, 6); f.stun = R.damaru.stun; f.act = null; }
       this.shots = this.shots.filter(s => near(p, s) > R.damaru.reach);
@@ -129,7 +136,7 @@ export class Game {
     else if (p.hurtTime) { sx = p.vx * 0.9; sz = p.vz * 0.9; }
     else {
       const slow = p.attack ? 0.28 : p.drum ? 0 : 1;
-      sx = mx * R.speed * slow; sz = mz * R.speed * slow;
+      const pace = R.speed * slow * (p.shiva ? R.shiva.speed : 1); sx = mx * pace; sz = mz * pace;
       if (len > 0.2 && !p.attack) p.facing = Math.atan2(mx, mz);
     }
     p.vx = sx; p.vz = sz;
@@ -149,7 +156,7 @@ export class Game {
     if (p.attack) {
       const a = p.attack; a.t += dt;
       if (a.t >= a.move.from && a.t <= a.move.to) for (const t of this.targets()) {
-        if (a.hit.has(t) || Math.abs(t.y - p.y) > 2.5 || near(p, t) > a.move.reach + t.r || angleGap(p.facing, turnTo(p, t)) > a.move.arc) continue;
+        if (a.hit.has(t) || Math.abs(t.y - p.y) > 2.5 || near(p, t) > a.move.reach * (p.shiva ? R.shiva.reach : 1) + t.r || angleGap(p.facing, turnTo(p, t)) > a.move.arc) continue;
         a.hit.add(t); this.strike(t, a.move.hurt, a.move.push);
       }
       if (a.t >= a.move.time) p.attack = null;
@@ -163,7 +170,7 @@ export class Game {
 
   strike(t, hurt, push) {
     if (t === this.boss) this.hurtBoss(hurt); else this.hurtFoe(t, hurt, push);
-    this.player.tapas = Math.min(100, this.player.tapas + 6);
+    if (!this.player.shiva) this.player.tapas = Math.min(100, this.player.tapas + 6);
   }
 
   moveTrishul(dt) {
@@ -182,7 +189,7 @@ export class Game {
 
   hurtPlayer(amount, from) {
     const p = this.player;
-    if (p.safe || this.state !== "playing") return false;
+    if (p.safe || p.shiva || this.state !== "playing") return false;
     p.hp -= amount; p.safe = RULES.safeAfterHurt; p.hurtTime = 0.28; p.attack = null; p.dash = 0;
     const a = turnTo(from, p); p.vx = Math.sin(a) * 6; p.vz = Math.cos(a) * 6;
     this.say("hurt", { amount });
@@ -276,8 +283,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------ Gajasura
-  /* No blow can end him while he stands: Brahma's boon turns it. He must be brought down first,
-     by making him charge into a pillar, and at the last only the trishul, thrown, ends it. */
+  /* No one ruled by desire can harm him: Brahma's boon turns the devotee's blows unless he is down,
+     after charging into a pillar. The boon does not hold against Shiva, and only Shiva's trishul, thrown, ends it. */
   startBoss() {
     const b = this.level.boss;
     this.boss = { x: b.x, z: b.home, y: 7.2, r: 1.7, hp: BOSS_HP, maxHp: BOSS_HP, facing: 0, phase: 1, act: "rest", t: 2.2, down: 0, shots: 0, hitDone: false };
@@ -286,11 +293,12 @@ export class Game {
 
   hurtBoss(amount) {
     const b = this.boss;
-    if (b.act === "last") { if (this.player.trishul) this.finish(); return; }
-    if (b.act !== "down") { amount *= 0.12; this.say("turned", { x: b.x, y: 9, z: b.z }); } else this.say("hit", { x: b.x, y: 9, z: b.z, big: true });
+    const p = this.player;
+    if (b.act === "last") { if (p.trishul && p.shiva) this.finish(); return; }
+    if (p.shiva) { amount *= RULES.shiva.hurt; this.say("hit", { x: b.x, y: 9, z: b.z, big: true }); } else if (b.act !== "down") { amount *= 0.12; this.say("turned", { x: b.x, y: 9, z: b.z }); } else this.say("hit", { x: b.x, y: 9, z: b.z, big: true });
     b.hp = Math.max(1, b.hp - amount);
     if (b.phase === 1 && b.hp < BOSS_HP * 0.55) { b.phase = 2; b.act = "rest"; b.t = 1.4; this.say("bossPhase"); }
-    if (b.hp <= 1) { b.act = "last"; b.t = 0; this.shots = []; this.say("last"); }
+    if (b.hp <= 1) { b.act = "last"; b.t = 0; this.shots = []; if (!p.shiva) p.tapas = 100; this.say("last"); }
   }
 
   finish() { this.boss.hp = 0; this.boss.act = "raised"; this.state = "won"; this.say("won"); }
@@ -327,7 +335,7 @@ export class Game {
       const q = this.level.pillars.find(q => !q.broken && Math.abs(b.x - q.x) < 2.4 && Math.abs(b.z - q.z) < 2.4);
       const wall = Math.abs(b.x) > B.x || b.z < B.z0 || b.z > B.z1;
       b.x = Math.max(-B.x, Math.min(B.x, b.x)); b.z = Math.max(B.z0, Math.min(B.z1, b.z));
-      if (q) { q.broken = true; b.act = "down"; b.t = 5; this.say("pillar", { x: q.x, z: q.z }); }
+      if (q) { q.broken = true; b.act = "down"; b.t = 5; if (!p.shiva) p.tapas = Math.min(100, p.tapas + RULES.shiva.fell); this.say("pillar", { x: q.x, z: q.z }); }
       else if (wall) { b.act = "down"; b.t = 1.6; this.say("wall", { x: b.x, z: b.z }); }
       else if (b.t <= 0) rest(1);
     } else if (b.act === "down" && b.t <= 0) {

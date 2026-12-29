@@ -2,7 +2,7 @@
 const NAMES = ["swing", "heavy", "throw", "catch", "hit", "bigHit", "dash", "jump", "land", "hurt", "splash", "damaru", "foe", "defeat", "foeSwing", "arrow", "shatter", "ring", "rings", "gate", "shrine", "wake", "boss", "slam", "charge", "pillar", "turned", "won", "page"];
 // how many recordings there are of the sounds heard most, so that no two blows sound the same
 const TAKES = { swing: 3, heavy: 2, throw: 2, hit: 4, bigHit: 2, dash: 2, jump: 2, land: 2, hurt: 2, foe: 2, defeat: 2, foeSwing: 3, arrow: 2, shatter: 2, slam: 2, turned: 2 };
-const EVENT = { fight: null, windup: null, bossWindup: null, bossUp: null, wall: "pillar", bossPhase: "boss", last: "boss", fall: "hurt" };
+const EVENT = { fight: null, windup: null, bossWindup: null, bossUp: null, wall: "pillar", bossPhase: "boss", last: "boss", fall: "hurt", shiva: "damaru", leave: "wake" };
 let ctx, out, song, wanted; const buffers = {}, tracks = {}, lastAt = {}, lastTake = {};
 export const sound = {
   start() {

@@ -15,6 +15,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night)
 .card h1 { margin: 0; font-size: clamp(44px, 9vw, 96px); font-weight: 500; letter-spacing: .04em; color: var(--gold); text-shadow: 0 4px 30px #000; }
 .card p { margin: 0; max-width: 34em; font-size: 22px; text-shadow: 0 2px 8px #000; }
 .card button { margin-top: 12px; padding: 12px 38px; font: inherit; font-size: 22px; color: var(--night); background: var(--gold); border: 0; border-radius: 4px; cursor: pointer; }
+.card button:disabled { opacity: .7; cursor: default; }
 .card button:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
 #stick { position: fixed; left: calc(26px + env(safe-area-inset-left)); bottom: 26px; width: 128px; height: 128px; border: 2px solid #e9b45c90; border-radius: 50%; background: #0b103060; }
 #stick i { position: absolute; left: 38px; top: 38px; width: 48px; height: 48px; border-radius: 50%; background: #e9b45cc0; }

@@ -12,7 +12,9 @@ export function makeBot(g, seed) {
       || (b && ((b.act === "slam" && b.t < 0.2 && near(b, p) < 6) || (b.act === "charge" && near(b, p) < 6)));
     if (b) {
       const q = g.level.pillars.filter(q => !q.broken).sort((a, c) => near(a, p) - near(c, p))[0];
-      if (b.act === "last") { to(b, i); if (near(b, p) < 9) i.throw = true; }
+      if (p.tapas >= 100 && !p.shiva) i.drum = true;
+      if (b.act === "last") { to(b, i); if (near(b, p) < 9 && p.shiva && !p.drum) i.throw = true; }
+      else if (p.shiva) { to(b, i); i.attack = near(b, p) < 4.5; }
       else if (b.act === "down") { to(b, i); i.attack = near(b, p) < 4; }
       else if (q) { const a = Math.atan2(q.x - b.x, q.z - b.z), s = { x: q.x - Math.sin(a) * 3.2, z: q.z - Math.cos(a) * 3.2 }; if (near(s, p) > 0.6) to(s, i); }
       if (danger && react <= 0) { i.dash = true; const a = Math.atan2(p.x - b.x, p.z - b.z) + Math.PI / 2; i.x = Math.sin(a); i.z = Math.cos(a); react = slow * 2; }

@@ -21,8 +21,8 @@ export class Actor {
       if (o.isBone) { const w = o.getWorldQuaternion(new THREE.Quaternion()), p = o.parent.getWorldQuaternion(new THREE.Quaternion()); this.bones[o.name] = { o, w, inv: p.invert(), y: o.position.clone() }; }
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-        const a = o.material = new THREE.MeshStandardMaterial({ map: o.material.map, roughness: .75, emissive: 0xffffff, emissiveMap: o.material.map, emissiveIntensity: .42 });
-        a.onBeforeCompile = s => { s.uniforms.rim = { value: new THREE.Color(glow) }; s.uniforms.flash = this.flash; s.fragmentShader = "uniform vec3 rim; uniform vec3 flash;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "float edge = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.2); outgoingLight += rim * edge * .42 + flash * (.35 + outgoingLight);\n#include <opaque_fragment>"); };
+        const a = o.material = new THREE.MeshStandardMaterial({ map: o.material.map, roughness: .75, emissive: 0xffffff, emissiveMap: o.material.map, emissiveIntensity: .34 });
+        this.rim = { value: new THREE.Color(glow) }; a.onBeforeCompile = s => { s.uniforms.rim = this.rim; s.uniforms.flash = this.flash; s.fragmentShader = "uniform vec3 rim; uniform vec3 flash;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "float edge = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.2); outgoingLight += rim * edge * .5 + flash * (.35 + outgoingLight);\n#include <opaque_fragment>"); };
         this.mats.push(a);
       }
     });
@@ -50,8 +50,8 @@ export class Actor {
 const metal = (c, e = 0) => new THREE.MeshStandardMaterial({ color: c, metalness: .6, roughness: .3, emissive: e });
 const tube = (pts, r, m) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 20, r, 8), m);
 const cyl = (r0, r1, h, y, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 10), m); o.position.y = y; return o; };
-export function trishul() {
-  const g = new THREE.Group(), m = metal(0xe6b04a, 0x5a3408), red = metal(0x8d2a22), hide = new THREE.MeshStandardMaterial({ color: 0xe9d3a4 });
+export function trishul(plain = false) {                 // the devotee's is iron, Shiva's is gold
+  const g = new THREE.Group(), m = plain ? metal(0xa9a3a0, 0x14100e) : metal(0xe6b04a, 0x5a3408), red = metal(0x8d2a22), hide = new THREE.MeshStandardMaterial({ color: 0xe9d3a4 });
   g.add(cyl(.024, .024, 2.1, .1, m), cyl(.055, .055, .07, 1.1, m), cyl(.05, .035, .1, 1.18, m), cyl(.002, .045, .62, 1.5, m));
   for (const k of [1, -1]) { g.add(tube([[0, 1.2, 0], [k * .15, 1.2, 0], [k * .21, 1.34, 0], [k * .15, 1.5, 0], [k * .2, 1.68, 0]], .024, m)); const t = cyl(.001, .024, .14, 1.74, m); t.position.x = k * .222; t.rotation.z = -k * .3; g.add(t); }
   for (const k of [1, -1]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(k > 0 ? .1 : .035, k > 0 ? .035 : .1, .13, 12), red); d.rotation.z = Math.PI / 2; d.position.set(-k * .065, .92, .06); const c = new THREE.Mesh(new THREE.CircleGeometry(.095, 14), hide); c.rotation.y = -k * Math.PI / 2; c.position.set(-k * .132, .92, .06); g.add(d, c); }

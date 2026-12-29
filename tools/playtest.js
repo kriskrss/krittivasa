@@ -10,7 +10,7 @@ function play(n) {
   while (g.state === "playing" && g.time < 900) {
     const was = { x: p.x, z: p.z };
     g.update(DT, bot(DT));
-    for (const e of g.events) { if (e.type === "hurt") lost += e.amount; if (["fall", "splash", "gate", "boss", "won", "pillar", "shrine"].includes(e.type)) log.push(`${g.time.toFixed(0)}s ${e.type}`); }
+    for (const e of g.events) { if (e.type === "hurt") lost += e.amount; if (["fall", "splash", "gate", "boss", "shiva", "leave", "last", "won", "pillar", "shrine"].includes(e.type)) log.push(`${g.time.toFixed(0)}s ${e.type}`); }
     g.events.length = 0;
     stuck = Math.hypot(was.x - p.x, was.z - p.z) < 0.002 ? stuck + DT : 0;
     if (stuck > 60) { log.push(`stuck at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); break; }

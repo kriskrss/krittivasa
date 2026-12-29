@@ -249,11 +249,83 @@ def nandi():                                                    # the bull, lyin
     return p.done(60)
 
 
-for f in (wall_arches, parapet, ghat, chhatri, jharokha, shikhara, gate, door, pillar_whole, stump, lamp, diya, tree, bush, flowers, hanging, grass, banner, garland, boat, pots, nandi): f()
+def heart(p, at, size, n, c1, c2, s):
+    """Fine foliage: sprays of narrow leaves, bright on top and dark within."""
+    for i in range(n):
+        d = V((R.gauss(0, 1), R.gauss(0, 1), R.gauss(0, 1))).normalized(); c = at + V((d.x * size[0], d.y * size[1], d.z * size[2])) * R.uniform(.45, 1.12); t = max(0, min(1, .45 + .5 * d.z + R.uniform(-.25, .25))); col = c2.lerp(c1, t)
+        a = (d + V((R.uniform(-.8, .8), R.uniform(-.8, .8), R.uniform(-.7, .5)))).normalized(); q = a.orthogonal().normalized(); q.rotate(Matrix.Rotation(R.uniform(0, TAU), 3, a)); w = s * R.uniform(.7, 1.4)
+        v = [p.bm.verts.new(c + e) for e in (-a * w * .3, q * w * .34 + a * w * .4, a * w * 1.25, -q * w * .34 + a * w * .4)]; p.bm.faces.new(v)
+        for e in v: e[p.lay] = (*col, .5)
+def great_tree(name, c1, c2, seed):                             # an old twisting tree, about 13 m high and 15 m across
+    p = Piece(name); R.seed(seed); bark = rgb("5a4038")
+    for k in range(7): a = k * TAU / 7 + .3; d = V((math.cos(a), math.sin(a), 0)); branch(p, [d * 2.3 + V((0, 0, -.35)), d * 1.35 + V((.2, 0, .18)), d * .7 + V((0, 0, .75)), V((0, 0, 1.9))], .12, .62, bark, 8)
+    branch(p, [(0, 0, -.2), (.15, .1, 1.2), (-.15, .15, 2.6), (.25, 0, 3.9)], 1.02, .70, bark, 14); tips = []
+    def grow(q, d, r, depth):
+        pts = [q]; n = 5 if depth < 2 else 4; step = (1.35, 1.05, .8, .55)[depth]
+        for i in range(n): d = (d + V((R.uniform(-.6, .6), R.uniform(-.6, .6), R.uniform(-.28, .42)))).normalized(); q = q + d * step * R.uniform(.8, 1.15); pts.append(q)
+        branch(p, pts, r, r * .5, bark, (10, 8, 6, 5)[depth])
+        if depth == 3: tips.append(q); return
+        if depth == 2: tips.append(pts[-2])
+        for j in range(3 if depth < 2 else 2): b = pts[-1 - (j % 2) * (2 if depth < 2 else 1)]; e = (d + V((R.uniform(-1.1, 1.1), R.uniform(-1.1, 1.1), R.uniform(-.15, .55)))).normalized(); grow(b, e, r * .52, depth + 1)
+    for k in range(5): a = k * TAU / 5 + .5; grow(V((.2, 0, 3.0 + .2 * k)), V((math.cos(a), math.sin(a), .75 if k % 2 else .45)).normalized(), .46, 0)
+    top = max(t.z for t in tips); n = max(20, 15000 // len(tips))
+    for t in tips: g = (t.z / top) ** 2 * .5; heart(p, t + V((0, 0, .15)), (1.15, 1.15, .62), n, c1.lerp(V((1, .72, .30)), g * .35), c2, .19)
+    print(name, "tips", len(tips), "high", round(top, 1)); return p.done(60)
+def rough(p, x, y, z, a, b, c, col, sub=4, seed=0, flat=0.0):
+    g = bmesh.ops.create_icosphere(p.bm, subdivisions=sub, radius=1); o = V((seed * 7.3, seed * 3.1, 0))
+    for v in g["verts"]:
+        q = v.co.copy(); cell = noise.cell(q * 2.1 + o) * .16; n = noise.noise(q * 1.3 + o) * .34 + noise.noise(q * 3.1 + o) * .13 + cell
+        if flat: q = V((q.x, q.y, max(-1, min(1, q.z * (1 + flat))))); m = max(abs(q.x), abs(q.y), .01); r = math.hypot(q.x, q.y); q.x, q.y = q.x * (1 + flat * .35 * r), q.y * (1 + flat * .35 * r)
+        k = 1 + n; v.co = V((x + q.x * a * k, y + q.y * b * k, z + q.z * c * (1 + n * .4)))
+    p.take(g["verts"], col); return g["verts"]
+def rocks(): p = Piece("rocks"); C = rgb("8d6a66"); [rough(p, x, y, z, a, b, c, C, 4, i) for i, (x, y, z, a, b, c) in enumerate(((0, 0, .7, 1.9, 1.4, 1.3), (1.9, -.5, .3, 1.2, 1.0, .8), (-1.7, -.6, .3, 1.1, .9, .7), (.6, -1.3, .1, .8, .7, .5)))]; return p.done(28)
+def mesa():                                                     # a cliff with a flat top and grooved sides, 20 m wide and 18 m high
+    p = Piece("mesa"); C = rgb("9a7066")
+    for i, (x, y, r, h) in enumerate(((0, 0, 7, 18), (7, 1.5, 5, 13), (-6.5, 1, 5.4, 14.5), (3, -4, 4, 8), (-4, -4.5, 3.6, 6.5))):
+        rows = []; n = 40
+        for j in range(15):
+            t = j / 14; row = []
+            for k in range(n):
+                a = k * TAU / n; q = V((math.cos(a) * 1.6 + i * 5, math.sin(a) * 1.6, t * 1.2)); rib = noise.noise(V((q.x * 2.4, q.y * 2.4, t * .5 + i))) * .22; w = r * (1.16 - .16 * t ** .6 + rib + noise.noise(q * 1.7) * .10 + (.05 if int(t * 5) % 2 else 0)) * (1 if j < 14 else .82); v = p.bm.verts.new((x + math.cos(a) * w, y + math.sin(a) * w, h * t ** .92 + (.5 * noise.noise(q * 3) if j > 12 else 0))); v[p.lay] = (*(C if j < 13 else rgb("7d7a56")), 1); row.append(v)
+            rows.append(row)
+        for A_, B in zip(rows, rows[1:]): [p.bm.faces.new((A_[k], A_[(k + 1) % n], B[(k + 1) % n], B[k])) for k in range(n)]
+        p.bm.faces.new(rows[-1])
+    return p.done(30)
+def torch(): p = Piece("torch"); branch(p, [(0, 0, 0), (0, -.02, 1.2), (0, -.06, 2.25)], .05, .065, WOOD, 8); p.lathe(0, -.06, 2.2, [(.07, 0), (.14, .08), (.17, .24), (.14, .30)], DARK, 12); [rough(p, math.cos(a) * .17, math.sin(a) * .17, .06, .13, .11, .10, rgb("8d6a66"), 2, a) for a in (0, 1.3, 2.5, 3.8, 5.1)]; return p.done()
+def lotus():
+    p = Piece("lotus")
+    for x, y, r in ((0, 0, .55), (.95, .25, .42), (-.85, .4, .5), (.3, -.85, .38), (-.5, -.75, .33), (1.2, -.6, .3)):
+        c = p.bm.verts.new((x, y, .03)); ring = [p.bm.verts.new((x + math.cos(a) * r, y + math.sin(a) * r, .045)) for a in (.35 + (TAU - .5) * k / 16 for k in range(17))]; [p.bm.faces.new((c, ring[k], ring[k + 1])) for k in range(16)]; p.take([c] + ring, LEAF2.lerp(LEAF, R.uniform(.1, .6)))
+    for x, y, s in ((.1, .1, 1), (-.8, .5, .7)):
+        for ringn, tilt, m in ((8, .5, 1), (8, .95, .9), (5, 1.3, .75)):
+            for k in range(ringn):
+                a = k * TAU / ringn + tilt; d = V((math.cos(a), math.sin(a), 0)); u = d * math.cos(tilt) + V((0, 0, math.sin(tilt))); q = d.cross(V((0, 0, 1))); L = .36 * s * m; b = V((x, y, .10)); v = [p.bm.verts.new(b + e) for e in (u * .02, u * L * .5 + q * L * .27, u * L + V((0, 0, .02)), u * L * .5 - q * L * .27)]; p.bm.faces.new(v)
+                for i, e in enumerate(v): e[p.lay] = (*(PINK.lerp(V((1, .9, .9)), .7) if i == 0 else PINK), .8)
+    return p.done(60)
+def fern():
+    p = Piece("fern")
+    for k in range(13):
+        a = k * TAU / 13 + R.uniform(-.2, .2); d = V((math.cos(a), math.sin(a), 0)); q = d.cross(V((0, 0, 1))); L = R.uniform(.9, 1.5); at = lambda t: d * L * t + V((0, 0, L * (1.15 * t - 1.05 * t * t)))
+        for j in range(2, 17):
+            t = j / 17; w = .30 * L * math.sin(t * math.pi) ** .7 * (1 - .4 * t); b, e = at(t), at(t + .035)
+            for sgn in (-1, 1):
+                v = [p.bm.verts.new(z) for z in (b, b + q * sgn * w * .6 + d * w * .22 + V((0, 0, -.02)), b + q * sgn * w + d * w * .55 + V((0, 0, -.08)), e)]; p.bm.faces.new(v)
+                for z in v: z[p.lay] = (*LEAF2.lerp(rgb("a3a84a"), t * R.uniform(.5, 1)), 1 - .6 * t)
+    return p.done(60)
+def vines():                                                    # long strands with blossom, 4 m wide, hanging 3 m down from z = 0
+    p = Piece("vines")
+    for i in range(26):
+        x, n = R.uniform(-2, 2), R.uniform(.7, 3.2); col = PINK if i % 4 == 0 else None
+        for j in range(int(n / .13)): t = j * .13; heart(p, V((x + .08 * math.sin(t * 3 + i), R.uniform(-.12, .12), -t)), (.10, .10, .08), 5, LEAF if not (col and R.random() < .35) else col, LEAF2, .12)
+    return p.done(60)
+
+
+for f in (wall_arches, parapet, ghat, chhatri, jharokha, shikhara, gate, door, pillar_whole, stump, lamp, diya, tree, bush, flowers, hanging, grass, banner, garland, boat, pots, nandi, rocks, mesa, torch, lotus, fern, vines): f()
+great_tree("flameTree", rgb("f07f24"), rgb("a8331c"), 11); great_tree("redTree", rgb("e23a26"), rgb("6e1420"), 23)
 
 DIRS = [V((math.cos(i * 2.4) * math.sqrt(1 - z * z), math.sin(i * 2.4) * math.sqrt(1 - z * z), z)) for i, z in ((i, (i + .5) / 40) for i in range(40))]
 for p in PIECES:                                                # paint: contact shadow, bleached tops, grime at the foot, uneven stone
-    me = p.ob.data; own = me.color_attributes["own"]; tree_ = BVHTree.FromObject(p.ob, bpy.context.evaluated_depsgraph_get()); size = max(p.ob.dimensions); far = min(1.6, size * .35); col = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER"); plant = p.name in ("tree", "bush", "flowers", "creeper", "grass", "banner", "garland"); memo = {}
+    me = p.ob.data; own = me.color_attributes["own"]; tree_ = BVHTree.FromObject(p.ob, bpy.context.evaluated_depsgraph_get()); size = max(p.ob.dimensions); far = min(1.6, size * .35); col = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER"); plant = p.name in ("tree", "bush", "flowers", "creeper", "grass", "banner", "garland", "lotus", "fern", "vines", "flameTree", "redTree"); memo = {}
     nrm = me.corner_normals
     for poly in me.polygons:
         for li in poly.loop_indices:
