@@ -33,14 +33,15 @@ The story, its source and the rules of the level are in [docs/DESIGN.md](docs/DE
 | `src/input.js`, `src/sound.js` | Controls and sound |
 | `art/sheets`, `art/figures` | The painted model sheets and the measurements taken from them |
 | `tools/playtest.js` | Plays the whole level by script: `node tools/playtest.js 40` |
-| `tools/sheet_mesh.py`, `rig_model.py` | Turn a painted sheet into a 3D figure with a skeleton |
+| `tools/lift_mesh.py`, `rig_model.py` | Turn a painted sheet into a 3D figure with a skeleton, using TripoSR |
 | `tools/make_kit.py` | Models the buildings, gates and plants: `blender -b --python tools/make_kit.py` |
 | `tools/make_audio.py`, `synth.py` | Make the music (raga Bhairav) and sounds |
 
-Figures: `python tools/sheet_mesh.py art/sheets/shiva.jpg art/figures/shiva.json /tmp/shiva.npz`,
-then `blender -b --python tools/rig_model.py -- shiva /tmp/shiva.npz 20000`.
+Figures: put TripoSR's code in `folder/code` and its model in `folder/model`, then
+`TRIPOSR=folder python tools/lift_mesh.py shiva /tmp/shiva.npz` and
+`blender -b --python tools/rig_model.py -- shiva /tmp/shiva.npz 999999`.
 `synth.py` reads its recorded instruments from the baby-hanuman-platformer folder beside this one.
 
 ## Credits
 
-Three.js (MIT, `lib/`). Paintings made with Muse. Instruments from MuseScore General (MIT).
+Three.js (MIT, `lib/`). Paintings made with Muse, turned into 3D with TripoSR (MIT, Tripo AI and Stability AI). Instruments from MuseScore General (MIT).

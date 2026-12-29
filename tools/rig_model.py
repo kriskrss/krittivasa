@@ -1,10 +1,10 @@
-"""Gives a figure from sheet_mesh.py its skeleton and writes the GLB.
+"""Gives a figure from lift_mesh.py its skeleton and writes the GLB.
 
     blender -b --python tools/rig_model.py -- name figure.npz faces [picture.png]
 """
 import bpy, sys, json, math
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, Matrix
 from pathlib import Path
 A = sys.argv[sys.argv.index("--") + 1:]; name, src, faces = A[0], A[1], int(A[2]); shot = A[3] if len(A) > 3 else None
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -12,7 +12,7 @@ D = np.load(src); J = {k: Vector(v) for k, v in json.loads(str(D["joints"])).ite
 me = bpy.data.meshes.new(name); me.from_pydata(V.tolist(), [], F.tolist())
 me.uv_layers.new(name="UVMap").data.foreach_set("uv", UV.reshape(-1)); body = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(body)
 bpy.context.view_layer.objects.active = body; body.select_set(True)
-m = body.modifiers.new("d", "DECIMATE"); m.ratio = min(1, faces / len(F)); bpy.ops.object.modifier_apply(modifier="d")
+if faces < len(F): m = body.modifiers.new("d", "DECIMATE"); m.ratio = faces / len(F); bpy.ops.object.modifier_apply(modifier="d")
 for p in me.polygons: p.use_smooth = True
 
 bones = [("hips", None, "hips", "spine"), ("spine", "hips", "spine", "chest"), ("chest", "spine", "chest", "neck"), ("neck", "chest", "neck", "head"), ("head", "neck", "head", "top")]
@@ -40,6 +40,14 @@ w = (dist.min(1)[:, None] / np.maximum(dist, 1e-5)) ** 6; w /= w.sum(1)[:, None]
 for _ in range(10):                                                                               # spread along the skin, so joints bend softly
     s = np.zeros_like(w); c = np.zeros(len(w)); np.add.at(s, E[:, 0], w[E[:, 1]]); np.add.at(s, E[:, 1], w[E[:, 0]]); np.add.at(c, E[:, 0], 1); np.add.at(c, E[:, 1], 1)
     w = .5 * w + .5 * s / np.maximum(c, 1)[:, None]
+if "extra" in D and len(w) == len(V):                                                             # the trunk follows only its own bones, the tusks only the head
+    names = [b for b, *_ in seg]
+    trunk = [i for i, b in enumerate(names) if b.startswith("trunk")]
+    if trunk: w[:, trunk] = 0; w /= w.sum(1)[:, None]
+    for part, (a, b) in json.loads(str(D["extra"])).items():
+        if part == "trunk":
+            q = 1 / np.maximum(dist[a:b][:, trunk] * 1, 1e-4) ** 4; w[a:b] = 0; w[np.ix_(range(a, b), trunk)] = q / q.sum(1)[:, None]
+        else: w[a:b] = 0; w[a:b, names.index("head")] = 1
 top4 = np.argsort(-w, 1)[:, :4]; g = [body.vertex_groups.new(name=b) for b, *_ in seg]
 for i, row in enumerate(top4):
     t = w[i, row].sum()
@@ -49,6 +57,12 @@ for i, row in enumerate(top4):
 mat = bpy.data.materials.new("painted"); mat.use_nodes = True; nt = mat.node_tree; im = nt.nodes.new("ShaderNodeTexImage"); im.image = bpy.data.images.load(src.replace(".npz", ".png"))
 p = nt.nodes["Principled BSDF"]; p.inputs["Roughness"].default_value = .85; nt.links.new(im.outputs[0], p.inputs["Base Color"]); me.materials.append(mat)
 body.parent = rig; body.modifiers.new("rig", "ARMATURE").object = rig
+if "arms" in D:                                                                                   # bring the arms down to where the moves expect them, and call that rest
+    for s, want in json.loads(str(D["arms"])).items():
+        d = J["elbow" + s] - J["shoulder" + s]; now = math.atan2(abs(d.x), -d.z); turn = (now - want) * (1 if s == "L" else -1) * (1 if d.x * (1 if s == "L" else -1) > 0 else -1); pb = rig.pose.bones["arm" + s]
+        pb.matrix = Matrix.Translation(J["shoulder" + s]) @ Matrix.Rotation(turn, 4, "Y") @ Matrix.Translation(-J["shoulder" + s]) @ pb.bone.matrix_local; bpy.context.view_layer.update()
+    bpy.context.view_layer.objects.active = body; bpy.ops.object.select_all(action="DESELECT"); body.select_set(True); bpy.ops.object.modifier_apply(modifier="rig")
+    bpy.context.view_layer.objects.active = rig; bpy.ops.object.mode_set(mode="POSE"); bpy.ops.pose.armature_apply(); bpy.ops.object.mode_set(mode="OBJECT"); body.modifiers.new("rig", "ARMATURE").object = rig
 out = Path(__file__).resolve().parent.parent / "assets" / "models" / f"{name}.glb"
 bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_animations=False, export_image_format="JPEG", export_image_quality=88)
 print(f"MODEL {name}: {len(me.vertices)} points, {out.stat().st_size // 1024} KB")

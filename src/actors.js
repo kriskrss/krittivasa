@@ -21,7 +21,7 @@ export class Actor {
       if (o.isBone) { const w = o.getWorldQuaternion(new THREE.Quaternion()), p = o.parent.getWorldQuaternion(new THREE.Quaternion()); this.bones[o.name] = { o, w, inv: p.invert(), y: o.position.clone() }; }
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-        const a = o.material = new THREE.MeshStandardMaterial({ map: o.material.map, roughness: .75, emissive: 0xffffff, emissiveMap: o.material.map, emissiveIntensity: .2 });
+        const a = o.material = new THREE.MeshStandardMaterial({ map: o.material.map, roughness: .75, emissive: 0xffffff, emissiveMap: o.material.map, emissiveIntensity: .42 });
         a.onBeforeCompile = s => { s.uniforms.rim = { value: new THREE.Color(glow) }; s.uniforms.flash = this.flash; s.fragmentShader = "uniform vec3 rim; uniform vec3 flash;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "float edge = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 3.2); outgoingLight += rim * edge * .42 + flash * (.35 + outgoingLight);\n#include <opaque_fragment>"); };
         this.mats.push(a);
       }

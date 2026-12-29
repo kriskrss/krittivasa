@@ -3,7 +3,7 @@
 ## Next
 - [ ] Owner plays it and says how the fighting, camera and difficulty feel
 - [ ] Try it on a real phone, in Safari and with a real controller
-- [ ] Remake the figures, Gajasura first: the paint smears from the side and when he lifts his arms
+- [ ] Figures are soft in detail from the exact side
 - [ ] Real recorded swords, footsteps and stone in place of layered drums and synthesis
 - [ ] Footsteps and a river sound
 - [ ] A pause button on the phone
@@ -15,5 +15,6 @@
 - [ ] Art from Gemini when its picture server has room again (error 503 on Dec 29, 2026)
 
 ## Done
+- [x] Dec 29, 2026: All five figures remade as solid 3D bodies with TripoSR; Gajasura has a real trunk and tusks
 - [x] Dec 29, 2026: New look after the owner found the first one unpolished: modelled city, gardens, carved gates, morning light, higher camera; sound effects rebuilt from recorded drums and metal
 - [x] Dec 29, 2026: First level, playable from title to ending: river ghats, two fights, leaps, the three rings, Gajasura, story pictures, music and sounds
