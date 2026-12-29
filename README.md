@@ -34,6 +34,7 @@ The story, its source and the rules of the level are in [docs/DESIGN.md](docs/DE
 | `art/sheets`, `art/figures` | The painted model sheets and the measurements taken from them |
 | `tools/playtest.js` | Plays the whole level by script: `node tools/playtest.js 40` |
 | `tools/sheet_mesh.py`, `rig_model.py` | Turn a painted sheet into a 3D figure with a skeleton |
+| `tools/make_kit.py` | Models the buildings, gates and plants: `blender -b --python tools/make_kit.py` |
 | `tools/make_audio.py`, `synth.py` | Make the music (raga Bhairav) and sounds |
 
 Figures: `python tools/sheet_mesh.py art/sheets/shiva.jpg art/figures/shiva.json /tmp/shiva.npz`,

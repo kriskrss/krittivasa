@@ -53,7 +53,7 @@ export class Game {
   floor(x, z, y, r = 0) {
     let best = null;
     for (const s of this.level.solids) {
-      if (s.kind === "pillar") continue;
+      if (s.kind === "pillar" || s.kind === "rail") continue;
       if (Math.abs(x - s.x) <= s.w / 2 + r && Math.abs(z - s.z) <= s.d / 2 + r && s.top <= y + 1e-6 && (best === null || s.top > best)) best = s.top;
     }
     return best;
@@ -69,7 +69,7 @@ export class Game {
         if (s.top - s.h > b.y + 1.8) continue;
         if (Math.abs(x - s.x) < s.w / 2 + r && Math.abs(z - s.z) < s.d / 2 + r) return true;
       }
-      for (const g of this.level.gates) if (!g.open && Math.abs(z - g.z) < 0.3 + r && Math.abs(x) < g.w / 2 + r && b.y < g.y + 6) return true;
+      for (const g of this.level.gates) if ((!g.open || Math.abs(x) > 1.6 - r) && Math.abs(z - g.z) < 0.4 + r && Math.abs(x) < g.w / 2 + r && b.y < g.y + 6) return true;   // open, there is still only the doorway
       return false;
     };
     if (!blocked(b.x + dx, b.z)) b.x += dx; else hit = true;

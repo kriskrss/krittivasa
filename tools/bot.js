@@ -1,6 +1,6 @@
 /* A simple player: looks at the game and answers with buttons. Used by playtest.js and by hand in a browser. */
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const path = [[0, -5], [0, -20], [-2, -34.8], [-2, -39.5], [2.5, -46], [-1, -52.5], [0, -58.5], [0, -72], [0, -84], [0, -90], [0, -99], [0, -110], [0, -119]].map(([x, z]) => ({ x, z }));
+const path = [[0, -5], [0, -20], [0, -33.6], [0, -35.2], [-2, -39.5], [2.5, -46], [-1, -52.5], [0, -58.5], [0, -69.4], [0, -72], [0, -84], [0, -90], [0, -99.4], [0, -102], [0, -110], [0, -119]].map(([x, z]) => ({ x, z }));
 export function makeBot(g, seed) {
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, p = g.player, slow = 0.10 + rnd() * 0.18;
   let react = 0, lever = 0;

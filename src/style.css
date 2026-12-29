@@ -23,5 +23,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night)
 #touch [data-key=throw] { right: 104px; bottom: 108px; } #touch [data-key=drum] { right: 22px; bottom: 140px; } #touch [data-key=use] { right: 186px; bottom: 108px; }
 .card.story { justify-content: flex-end; padding-bottom: 7vh; background-size: cover; background-position: center 12%; }
 @media (max-height: 460px) { .card h1 { font-size: 44px; } #hint { font-size: 17px; bottom: 6%; max-width: 44vw; } .card.story { padding-bottom: 14px; } .card.story p { font-size: 18px; } #touch button { width: 62px; height: 62px; font-size: 12px; } }
-@media (orientation: portrait) { #hint { bottom: 250px; font-size: 19px; } }
+@media (orientation: portrait) { #hint { bottom: 270px; font-size: 19px; } #stick { width: 108px; height: 108px; left: 14px; } #stick i { left: 28px; top: 28px; } #touch button { width: 60px; height: 60px; font-size: 12px; } #touch [data-key=dash] { right: 178px; } #touch [data-key=use] { right: 178px; } }
 .card.story p { font-size: clamp(20px, 2.6vw, 30px); }

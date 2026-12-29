@@ -101,51 +101,76 @@ def growl(f0, f1, dur):
     x = np.tanh(sum(np.sin(k * ph) / k for k in range(1, 14)) * (1.2 + .5 * np.sin(s.TAU * 27 * t))); return (band(x, 180, 900) + .5 * band(x, 1200, 2600) + .5 * low(x, 160)) * np.sin(np.pi * np.clip(t / dur, 0, 1)) ** .5
 
 
+def rec(program, note, dur, speed=1.0, bank=0, hard=112):
+    """A recorded instrument from the soundfont, in mono; speed below 1 makes it bigger and slower. Bank 128 is the drum kit."""
+    fs, font = s._player(); fs.program_select(0, font, bank, program); fs.cc(0, 120, 0); fs.get_samples(4096); fs.noteon(0, note, hard)
+    x = fs.get_samples(int(dur * speed * SR) + 2000).reshape(-1, 2).mean(1) / 32768.; fs.noteoff(0, note); fs.cc(0, 120, 0)
+    i = np.arange(int(dur * SR)) * speed; x = np.interp(i, np.arange(len(x)), x); return s.edges(x / max(np.abs(x).max(), 1e-6), .0005, min(.08, dur * .3))
+
+
+def kit(note, dur, speed=1.0): return rec(48, note, dur, speed, 128)                                # the orchestral drums and cymbals
+def taiko(dur, speed=1.0, note=45): return rec(116, note, dur, speed)
+def cymbal(dur, speed=1.0): return kit(49, dur, speed)
+def steel(dur, speed=1.0): return .6 * high(kit(53, dur, speed), 1400) + .5 * high(kit(81, dur, speed * .8), 1200)     # ride bell and triangle: a blade
+def stone(dur, n, spread, f=1.0):
+    """Loose stone: many small knocks of wood and drum, slowed down, scattered in time."""
+    out = np.zeros(int(dur * SR))
+    for _ in range(n):
+        at = min(dur * .85, s.rng.exponential(spread)); k = low(kit(int(s.rng.choice([76, 77, 75, 41, 43])), .22, s.rng.uniform(.28, .7) * f), 2600); i = int(at * SR); k = k[:len(out) - i]; out[i:i + len(k)] += k * s.rng.uniform(.15, .8) * np.exp(-at / dur * 1.6)
+    return out
+def rumble(dur, f=150): n = int(dur * SR); x = low(noise(n), f); return x / np.abs(x).max() * np.sin(np.pi * np.arange(n) / n) ** .6
+def r(a, b): return s.rng.uniform(a, b)                                                             # every version comes out a little different
+
+
+# name: (how many versions, how much of the courtyard's echo, the recipe)
 SFX = dict(
-    swing=lambda: put(.34, (0, .8, whoosh(.30, 500, 2100)), (.05, .05, ring(1500, .25, 14))),
-    heavy=lambda: put(.6, (0, 1, whoosh(.5, 260, 1500, .6)), (.1, .06, ring(1100, .4, 9))),
-    throw=lambda: put(.7, (0, 1, whoosh(.55, 400, 2600, .25)), (0, .12, ring(1250, .6, 6))),
-    catch=lambda: put(.3, (0, .7, thud(180, .15, .6, 25)), (0, .25, ring(1700, .28, 16))),
-    hit=lambda: put(.32, (0, 1, thud(120, .22, 1.6, 17)), (0, .5, grit(.16, 700, 4200, 24, .2)), (0, .16, ring(950, .3, 16))),
-    bigHit=lambda: put(.7, (0, 1.2, thud(74, .5, 2, 8)), (0, .6, grit(.3, 400, 3600, 13, .2)), (0, .25, ring(620, .65, 7))),
-    dash=lambda: put(.36, (0, 1, whoosh(.33, 300, 1300, .25))),
-    jump=lambda: put(.28, (0, .6, whoosh(.24, 260, 800, .3)), (0, .35, thud(130, .1, .4, 30))),
-    land=lambda: put(.28, (0, 1, thud(85, .2, .8, 20)), (0, .3, grit(.18, 500, 2400, 22, .1))),
-    hurt=lambda: put(.45, (0, 1, thud(95, .35, 1.4, 11)), (0, .5, grit(.25, 300, 1800, 14, .2)), (.02, .12, ring(420, .4, 9))),
-    splash=lambda: put(1.2, (0, 1, whoosh(.5, 1800, 500, .12)), (.05, .9, grit(1.1, 500, 3800, 4, .05)), (0, .6, thud(80, .3, 1, 12))),
-    damaru=lambda: put(1.7, (0, 1, rattle(.7, 19, .7)), (.72, .9, thud(60, .8, 1.6, 5)), (.72, .3, bell(62, .9, .8))),
-    foe=lambda: put(1.0, (0, .8, whoosh(.9, 160, 700, .7)), (.1, .5, growl(70, 95, .8))),
-    defeat=lambda: put(1.0, (0, .9, whoosh(.9, 1500, 220, .15)), (0, .5, growl(130, 70, .5)), (.1, .3, grit(.8, 900, 5000, 5, .03))),
-    foeSwing=lambda: put(.36, (0, 1, whoosh(.32, 280, 1200))),
-    arrow=lambda: put(.4, (0, .5, thud(210, .1, .5, 35)), (.01, .8, whoosh(.36, 1500, 3200, .15))),
-    shatter=lambda: put(.4, (0, .8, grit(.3, 1500, 6500, 13, .15)), (0, .4, thud(260, .08, .5, 40))),
-    ring=lambda: put(1.1, (0, 1, low(noise(int(.8 * SR)), 260) * np.sin(np.pi * np.arange(int(.8 * SR)) / (.8 * SR)) * 2.2), (0, .5, grit(.8, 300, 1700, 1, .02)), (.78, 1, thud(80, .3, .8, 14)), (.78, .1, ring(500, .3, 10))),
-    rings=lambda: put(4, *[(i * .16, .5, bell(m, 3.2, .5)) for i, m in enumerate((62, 66, 69, 74, 78, 81))], (0, .3, conch(62, 2.6, .5))),
-    gate=lambda: put(2.4, (0, 1, low(noise(int(2 * SR)), 170) * np.sin(np.pi * np.arange(2 * SR) / (2 * SR)) ** .6 * 2.2), (0, .5, grit(2, 250, 1500, .6, .015)), (1.95, 1.2, thud(52, .45, 1, 8)), (0, .12, ring(210, 1.6, 2))),
-    shrine=lambda: put(3.2, (0, .7, bell(74, 3, .6)), (.12, .5, bell(81, 3, .5)), (.3, .35, bell(86, 2.8, .5)), (0, .25, whoosh(1.2, 400, 1600, .6))),
-    wake=lambda: put(2.6, (0, .5, conch(57, 1.9, .5)), (.3, .4, bell(69, 2.2, .5))),
-    boss=lambda: put(2.4, (0, 1, growl(62, 118, 2.1)), (0, .4, conch(50, 2, .4)), (0, .8, thud(48, .8, 1.5, 5))),
-    slam=lambda: put(1.3, (0, 1.4, thud(44, 1, 2.4, 5)), (0, .7, grit(1.0, 200, 2400, 5, .1)), (0, .3, whoosh(.3, 900, 200, .1))),
-    charge=lambda: put(1.3, (0, 1, growl(95, 190, 1.1)), *[(i * .15, .8, thud(58, .2, 1, 16)) for i in range(7)]),
-    pillar=lambda: put(2.0, (0, 1.4, thud(48, .8, 2, 6)), (0, 1, grit(1.9, 180, 3200, 2.4, .08)), (.25, .7, thud(70, .4, 1, 9)), (.55, .5, thud(60, .4, 1, 10))),
-    turned=lambda: put(.9, (0, .8, ring(740, .85, 5)), (0, .5, bell(88, .8, .5, True))),
-    won=lambda: put(4.5, (0, .8, bell(50, 4.2, .8)), (0, .7, conch(62, 3.6, .5)), (0, 1, thud(46, 1.2, 1.6, 4)), (.2, .4, bell(74, 4, .5))),
-    page=lambda: put(.35, (0, .5, whoosh(.3, 1200, 2600, .4)), (0, .3, bell(86, .3, .4, True))))
+    swing=(3, .10, lambda: put(.42, (0, 1, whoosh(r(.24, .30), r(380, 520), r(1900, 2500))), (.03, .10, steel(.38, r(.9, 1.1))))),
+    heavy=(2, .16, lambda: put(.8, (0, 1, whoosh(.46, 200, 1500, .6)), (.02, .5, whoosh(.5, 90, 420, .6)), (.12, .16, steel(.65, .75)))),
+    throw=(2, .22, lambda: put(1.0, (0, 1, whoosh(.5, 350, 2800, .22)), (0, .30, steel(.9, r(.85, .95))), *[(.10 + i * .09, .45 - i * .07, whoosh(.10, 700, 1500)) for i in range(5)])),
+    catch=(1, .10, lambda: put(.5, (0, .8, kit(63, .2, .8)), (0, .5, steel(.45, 1.15)), (0, .5, taiko(.2, 1.7)))),
+    hit=(4, .14, lambda: put(.6, (0, 1, taiko(.35, r(1.35, 1.7))), (0, .75, kit(38, .16, r(.6, .8))), (0, .30, steel(.55, r(.95, 1.25))), (0, .35, grit(.09, 900, 5200, 30, .3)))),
+    bigHit=(2, .28, lambda: put(1.3, (0, 1.2, taiko(.9, r(.85, .95))), (0, .8, kit(36, .4, .7)), (0, .7, kit(38, .25, .5)), (0, .35, steel(1.2, .7)), (0, .28, high(cymbal(1.0, .8), 900)))),
+    dash=(2, .08, lambda: put(.42, (0, 1, whoosh(.32, r(220, 300), 1400, .25)), (.02, .22, high(kit(70, .15, .7), 1500)))),
+    jump=(2, .06, lambda: put(.34, (0, .7, whoosh(.26, 240, 900, .3)), (0, .5, low(kit(64, .16, .6), 900)))),
+    land=(2, .10, lambda: put(.4, (0, 1, low(kit(41, .3, r(.7, .85)), 800)), (0, .45, high(low(kit(70, .14, .5), 5000), 700)))),
+    hurt=(2, .12, lambda: put(.6, (0, 1.1, taiko(.4, 1.1)), (0, .8, low(kit(36, .3, .8), 700)), (0, .25, steel(.4, .8)))),
+    splash=(1, .16, lambda: put(1.6, (0, 1, low(high(cymbal(.8, .55), 300), 3800)), (0, .9, taiko(.4, .9)), (.05, .9, grit(1.4, 400, 3200, 3.2, .06)), (.02, .7, whoosh(.6, 1700, 350, .1)))),
+    damaru=(1, .34, lambda: put(2.2, (0, .9, rattle(.7, 19, .7)), *[(i / 19, .35, kit(62 if i % 2 else 63, .12, 1.25)) for i in range(13)], (.74, 1.4, taiko(1.3, .62)), (.74, .3, high(cymbal(1.3, .6), 500)), (.74, .35, bell(62, 1.3, .8)))),
+    foe=(2, .30, lambda: put(1.4, (0, .8, whoosh(.9, 140, 760, .7)), (.05, .9, growl(r(62, 76), r(88, 104), 1.0)), (.1, .6, taiko(.9, .75)), (.55, .25, steel(.8, .6)))),
+    defeat=(2, .30, lambda: put(1.5, (0, .9, taiko(.9, .95)), (0, .7, growl(r(120, 140), 66, .6)), (.12, .7, whoosh(1.0, 1600, 220, .15)), (.10, .7, stone(1.2, 16, .3, 1.3)), (.2, .12, high(cymbal(1.2, 1.1), 2500)))),
+    foeSwing=(3, .10, lambda: put(.44, (0, 1, whoosh(r(.28, .34), r(200, 280), r(1000, 1400))), (.05, .10, steel(.35, .7)))),
+    arrow=(2, .14, lambda: put(.6, (0, .6, rec(45, 40, .3, .9)), (.01, .9, whoosh(.36, 1500, 3400, .15)))),
+    shatter=(2, .14, lambda: put(.6, (0, .9, kit(76, .2, .9)), (.02, .6, kit(77, .2, .7)), (0, .35, steel(.5, 1.4)), (.03, .5, grit(.25, 1500, 6000, 14, .15)))),
+    ring=(1, .30, lambda: put(1.6, (0, .8, rumble(.9, 240)), (0, 1, stone(.95, 24, .5, .7)), (.8, 1.3, low(taiko(.6, .8), 1500)), (.8, .4, kit(77, .3, .4)))),
+    rings=(1, .45, lambda: put(4.5, *[(i * .16, .55, rec(14, m, 3.6)) for i, m in enumerate((62, 66, 69, 74, 78, 81))], (0, .3, conch(62, 2.6, .5)), (0, .5, taiko(1.5, .6)), (0, .2, high(cymbal(3, .7), 1500)))),
+    gate=(1, .38, lambda: put(3.0, (0, 1, rumble(2.1, 170)), (0, .9, stone(2.2, 46, 1.0, .6)), (.05, .16, growl(150, 120, 1.7)), (2.0, 1.6, taiko(.9, .55)), (2.0, .8, kit(36, .6, .55)))),
+    shrine=(1, .45, lambda: put(3.8, (0, .7, rec(14, 74, 3.4)), (.14, .5, rec(14, 81, 3.2)), (.32, .35, rec(9, 86, 2)), (0, .3, bell(62, 3.5, .5)), (0, .18, whoosh(1.4, 400, 1600, .6)))),
+    wake=(1, .40, lambda: put(3.0, (0, .5, conch(57, 1.9, .5)), (.3, .5, rec(14, 69, 2.6)), (0, .5, taiko(1, .6)))),
+    boss=(1, .42, lambda: put(3.4, (0, 1, growl(56, 112, 2.3)), (0, .7, growl(84, 150, 2.0)), (0, .4, conch(50, 2.2, .4)), (0, 1.4, taiko(1.6, .5)), (.28, 1.1, taiko(1.6, .5)), (0, .25, high(cymbal(2.5, .5), 400)))),
+    slam=(2, .36, lambda: put(2.0, (0, 1.6, taiko(1.5, .45)), (0, 1, kit(36, .8, .5)), (0, .5, low(cymbal(1.4, .45), 2500)), (.03, .9, stone(1.6, 30, .4, .8)), (0, .5, rumble(1.0, 110)))),
+    charge=(1, .30, lambda: put(1.7, (0, .9, growl(90, 185, 1.2)), (0, .5, growl(135, 260, 1.0)), *[(i * .15, 1, taiko(.4, .62 + .03 * (i % 2))) for i in range(8)], (0, .5, rumble(1.5, 120)))),
+    pillar=(1, .40, lambda: put(3.0, (0, 1.6, taiko(1.5, .42)), (0, .8, kit(38, .4, .35)), (0, 1.2, stone(2.6, 80, .7, .7)), (.3, 1, taiko(1, .6)), (.62, .8, taiko(1, .5)), (0, .7, rumble(2.2, 130)), (0, .3, low(cymbal(2, .4), 1800)))),
+    turned=(2, .22, lambda: put(1.2, (0, .9, steel(1.1, r(.7, .8))), (0, .6, kit(56, .4, .8)), (0, .5, kit(76, .12, 1)))),
+    won=(1, .45, lambda: put(5, (0, .9, bell(50, 4.6, .8)), (0, .7, conch(62, 3.6, .5)), (0, 1.3, taiko(2, .5)), (.2, .5, rec(14, 74, 4)), (0, .25, high(cymbal(4, .6), 900)))),
+    page=(1, .12, lambda: put(.5, (0, .5, whoosh(.3, 1200, 2600, .4)), (0, .4, rec(9, 86, .45)))))
 MUSIC = dict(night=night, battle=battle, dawn=dawn)
 
 
 def make(name):
-    s.seed(sum(map(ord, name))); OUT.mkdir(parents=True, exist_ok=True)
+    s.seed(sum(map(ord, name)) * 7 + len(name)); OUT.mkdir(parents=True, exist_ok=True)
     if name in MUSIC:
         x, level = MUSIC[name](); x = x * 10 ** ((level - 20 * np.log10(np.sqrt((x ** 2).mean()))) / 20); x = np.tanh(x * 1.05) / 1.05
-    else: x = s.edges(high(SFX[name](), 40), .001, .04); x = x / np.abs(x).max() * .8; x = np.stack([x, x], 1)
+    else:
+        dry = s.edges(high(SFX[name.rstrip("0123456789")][2](), 32), .0005, .05); dry /= np.sqrt(np.mean(np.sort(np.abs(dry))[-len(dry) // 8:] ** 2)); wet = SFX[name.rstrip("0123456789")][1]
+        dry = np.tanh(dry * .55); n = int(1.5 * SR * min(1, wet * 2.6)); tail = s.room(1.5, 2800); d = np.pad(dry, (0, n)); x = np.stack([np.convolve(np.fft.irfft(np.fft.rfft(d, 2 ** 19) * np.fft.rfft(tail[:, c], 2 ** 19))[:len(d)], [1]) for c in (0, 1)], 1)
+        x = d[:, None] + x * wet * .75; x = s.edges(x.T, .0005, .08).T if x.ndim == 1 else x * np.minimum(1, np.arange(len(x))[::-1] / (.12 * SR))[:, None]; x = x / np.abs(x).max() * .82
     w = OUT / f"{name}.wav"
     with wave.open(str(w), "wb") as f: f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR); f.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(w), "-c:a", "aac", "-b:a", "128k" if name in MUSIC else "80k", str(w.with_suffix(".m4a"))], check=True, stdin=subprocess.DEVNULL); w.unlink()
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(w), "-c:a", "aac", "-b:a", "128k" if name in MUSIC else "96k", str(w.with_suffix(".m4a"))], check=True, stdin=subprocess.DEVNULL); w.unlink()
     bad = "" if np.isfinite(x).all() else "  BROKEN"
     return f"{name:9s}{len(x) / SR:6.1f} s  peak {np.abs(x).max():.2f}  rms {20 * np.log10(np.sqrt((x ** 2).mean())):6.1f} dB{bad}"
 
 
 if __name__ == "__main__":
     with ProcessPoolExecutor(8) as pool:
-        for line in pool.map(make, sys.argv[1:] or [*MUSIC, *SFX]): print(line)
+        for line in pool.map(make, sys.argv[1:] or [*MUSIC, *(f"{n}{i or str()}" for n, v in SFX.items() for i in range(v[0]))]): print(line)

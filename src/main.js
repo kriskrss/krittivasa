@@ -12,13 +12,13 @@ import { sound } from "./sound.js";
 
 const $ = s => document.querySelector(s), game = new Game();
 const renderer = new THREE.WebGLRenderer({ canvas: $("#view"), antialias: true, powerPreference: "high-performance" });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(46, 1, .1, 400), composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .42, .55, .92); composer.addPass(bloom); composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .22, .6, .95); composer.addPass(bloom); composer.addPass(new OutputPass());
 const fit = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 1.75)); renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.fov = w < h ? 62 : 46; camera.updateProjectionMatrix(); };
 addEventListener("resize", fit); fit();
 
-const W = buildWorld(scene, game.level);
+const W = await buildWorld(scene, game.level);
 await loadFigures(["shiva", "sword", "bow", "brute", "gajasura"]);
 const hero = new Actor(scene, "shiva", { glow: 0x5f93ff }), spear = trishul(); hero.give(spear);
 const foes = new Map(); let boss = null, bossSword = null;
@@ -100,12 +100,14 @@ function hints() {
   const by = !game.ringsDone && game.level.rings.levers.some(l => Math.hypot(l.x - p.x, l.z - p.z) < 2); $("#touch [data-key=use]").hidden = !by;
 }
 function follow(dt) {
-  const p = game.player, b = game.boss; let dist = 6.5, high = 3.9, side = 0;
+  const p = game.player, b = game.boss; let dist = 8.2, high = 6.0, side = 0;
   if (mode === "title") { A.set(-1.9 + Math.sin(time * .12) * .25, 1.5, 7.6); B.set(.35, 2.5, 0); }
   else if (b && wonAt) { const k = time - wonAt; A.set(b.x + 5.5 - k * .3, 9.2, Math.min(b.z + 13, -108)); B.set(b.x, 10.6 + k * .1, b.z); }
   else {
-    if (b) { dist = 8.8; high = 5.6; } else if (!game.ringsDone && p.z < -57.5) { dist = 7.6; high = 3.6; } else if (game.fight) { dist = 7.6; high = 5.2; }
-    A.set(p.x * .75 + side, p.y + high, p.z + dist); B.set(p.x * .85, p.y + 1.35, p.z - 3);
+    if (b) { dist = 10.4; high = 7.8; } else if (!game.ringsDone && p.z < -57.5) { dist = 9.2; high = 4.6; } else if (game.fight) { dist = 9.4; high = 7.4; }
+    A.set(p.x * .75 + side, p.y + high, p.z + dist); B.set(p.x * .85, p.y + 1.0, p.z - 2.6);
+    // just through a gateway: come in close and low enough to stay on his side of it
+    for (const g of game.level.gates) if (p.z < g.z && A.z > g.z - 1.0) { const room = Math.max(2.6, g.z - 1.0 - p.z); if (room < dist) { A.z = p.z + room; A.y = p.y + high * .55 + (dist - room) * .35; } }
     if (b) { B.x = (p.x * 1.4 + b.x * .6) / 2; B.z = Math.min(B.z, (p.z + b.z) / 2 + 1); }
   }
   if (camera.aspect < 1 && mode !== "title") { A.y += 2; A.z += 3; }
@@ -147,7 +149,7 @@ function draw(dt) {
   for (let i = 0; i < MAX; i++) { const s = sparks[i]; if (s) { pos.setXYZ(i, s.x, s.y, s.z); const f = Math.min(1, s.t / s.life * 1.6); col.setXYZ(i, s.c.r * f * 1.6, s.c.g * f * 1.6, s.c.b * f * 1.6); } else pos.setXYZ(i, 0, -99, 0); } pos.needsUpdate = col.needsUpdate = true;
   for (let i = waves.length - 1; i >= 0; i--) { const w = waves[i]; w.t += dt; const k = w.t / w.time; if (k >= 1) { w.m.removeFromParent(); w.m.geometry.dispose(); w.m.material.dispose(); waves.splice(i, 1); } else { w.m.scale.setScalar(w.size * (1 - (1 - k) ** 3)); w.m.material.opacity = 1 - k; } }
 
-  updateWorld(W, game, p, time, dt); follow(dt);
+  follow(dt); camera.updateMatrixWorld(); updateWorld(W, game, p, time, dt, camera, renderer, mode !== "title" && !wonAt);
   $(".life i").style.transform = `scaleX(${Math.max(0, p.hp / p.maxHp)})`; $(".tapas i").style.transform = `scaleX(${p.tapas / 100})`; $(".tapas").classList.toggle("ready", p.tapas >= 50);
   if (time > hintUntil) $("#hint").classList.remove("on");
 }
@@ -168,5 +170,5 @@ function step(dt) {
 addEventListener("keydown", e => { if (e.code === "Enter" && !card.hidden && document.activeElement !== go) press(); });
 document.addEventListener("visibilitychange", () => { sound.hush(document.hidden); if (document.hidden && mode === "playing") { mode = "paused"; showCard("Paused", "", "Go on"); } });
 renderer.setAnimationLoop(t => { const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; step(dt); composer.render(); });
-showCard("Krittivasa", "The Night of Kashi", "Begin"); document.body.classList.add("ready");
+showCard("Krittivasa", "First light over Kashi", "Begin"); document.body.classList.add("ready");
 window.KV = { game, auto: null, step, draw, press, get mode() { return mode; }, camera, renderer, composer, hero, W };             // for the tests

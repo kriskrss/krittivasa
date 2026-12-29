@@ -19,6 +19,8 @@ export function makeLevel() {
   for (let i = 0; i < 10; i++) add(0, -101.5 - i, 14, 1, 4.2 + 0.3 * (i + 1), "step");
   add(0, -127, 34, 32, 7.2, "arena");                                           // 6. temple court
 
+  // low parapets along both sides of every court
+  for (const s of solids.filter(s => ["landing", "court", "arena"].includes(s.kind))) for (const k of [-1, 1]) solids.push(box(s.x + k * (s.w / 2 - 0.22), s.z, 0.44, s.d, s.top + 0.9, "rail", 0.9));
   const pillars = [[-10, -119], [10, -119], [-10, -135], [10, -135]].map(([x, z]) => ({ ...add(x, z, 2, 2, 12, "pillar", 5), broken: false }));
   const gate = (z, y, w) => ({ z, y, w, open: false });
   const at = (kind, x, z, wait = 0) => ({ kind, x, z, wait });
