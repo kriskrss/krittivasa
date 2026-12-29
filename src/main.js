@@ -50,7 +50,7 @@ const card = $("#card"), text = $("#cardText"), go = $("#go");
 const showCard = (title, body, button, art) => { card.hidden = false; card.querySelector("h1").textContent = title; card.querySelector("h1").hidden = !title; text.textContent = body; go.textContent = button; card.style.backgroundImage = art ? `linear-gradient(#0b103000 45%, #0b1030ee 88%), url(assets/art/${art}.jpg)` : ""; card.classList.toggle("story", !!art); go.focus({ preventScroll: true }); };
 const tell = (list, then) => { pages = { list, then }; page = 0; mode = "story"; $("#hud").hidden = true; showCard("", list[0][1], "Next", list[0][0]); };
 const play = () => { mode = "playing"; card.hidden = true; $("#hud").hidden = false; $("#touch").hidden = !isTouch; go.blur(); };
-let pressedAt = 0;
+let pressedAt = -1000;
 function press() {
   if (performance.now() - pressedAt < 350) return; pressedAt = performance.now(); sound.start(); sound.play("page");
   if (mode === "title") tell(STORY, () => { play(); sound.music("night"); });
