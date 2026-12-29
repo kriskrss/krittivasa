@@ -1,7 +1,9 @@
 # Krittivasa: The Night of Kashi
 
 One level of a 3D action adventure about Shiva and Gajasura, in the manner of Raji.
-It runs in a browser with nothing to install. From this folder:
+Play it at https://kriskrss.github.io/krittivasa/
+
+To run it on your own computer, from this folder:
 
 ```bash
 python3 -m http.server 8123
