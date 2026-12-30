@@ -1,10 +1,10 @@
 # The Last Lamp
 
-(The folder and web address still use the first name, Krittivasa.)
+(First called Krittivasa. The folder on the Mac still has that name.)
 
 One level of a 3D action adventure in the manner of Raji. You are a young devotee of Shiva who climbs
 through Kashi from sunset to midnight and calls Shiva down to face the demon Gajasura.
-Play it at https://kriskrss.github.io/krittivasa/
+Play it at https://kriskrss.github.io/the-last-lamp/
 
 To run it on your own computer, from this folder:
 

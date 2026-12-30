@@ -1,4 +1,4 @@
-# Krittivasa: The Night of Kashi
+# The Last Lamp: A Night in Kashi
 
 One playable level of a 3D action adventure in the manner of Raji: a wide camera and a small hero, one
 colour of light for each place, painted surfaces, light-footed fighting, leaps, a turning-stone puzzle and a great enemy at the end.
