@@ -1,4 +1,6 @@
-# Krittivasa: The Night of Kashi
+# The Last Lamp
+
+(The folder and web address still use the first name, Krittivasa.)
 
 One level of a 3D action adventure in the manner of Raji. You are a young devotee of Shiva who climbs
 through Kashi from sunset to midnight and calls Shiva down to face the demon Gajasura.

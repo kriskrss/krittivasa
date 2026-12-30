@@ -184,7 +184,7 @@ function step(dt) {
       hints(); slow = Math.max(0, slow - dt); const k = slow > 0 ? .12 : 1; let left = dt * k, first = true;
       while (left > 1e-5) { const d = Math.min(left, 1 / 60); game.update(d, first ? input : { x: input.x, z: input.z }); left -= d; first = false; }
       for (const e of game.events.splice(0)) hear(e);
-      if (wonAt && time - wonAt > 6) { tell(ENDING, () => { mode = "end"; showCard("Krittivasa", "Kashi is lit again.", "Play again", "ending"); }); wonAt = 0; }
+      if (wonAt && time - wonAt > 6) { tell(ENDING, () => { mode = "end"; showCard("The Last Lamp", "Kashi is lit again.", "Play again", "ending"); }); wonAt = 0; }
     }
   } else if (input.jump || input.attack && document.activeElement !== go && false || input.pause && mode === "paused") press();
   draw(dt);
@@ -193,5 +193,5 @@ addEventListener("keydown", e => { if (e.code === "Enter" && !card.hidden && doc
 document.addEventListener("visibilitychange", () => { sound.hush(document.hidden); if (document.hidden && mode === "playing") { mode = "paused"; showCard("Paused", "", "Go on"); } });
 let frames = 0, spent = 0;
 renderer.setAnimationLoop(t => { const gap = t - last, dt = Math.min(.05, gap / 1000 || .016); last = t; if (gap < 250) { frames++; spent += gap; } if (frames >= 90) { if (spent / frames > 24 && sharp > .55) { sharp *= .82; fit(); } frames = spent = 0; } step(dt); composer.render(); });
-showCard("Krittivasa", "The Night of Kashi", "Begin"); go.disabled = false; fetchFilms(["story1", "gajasura", "lamp"]); document.body.classList.add("ready");
+showCard("The Last Lamp", "A Night in Kashi", "Begin"); go.disabled = false; fetchFilms(["story1", "gajasura", "lamp"]); document.body.classList.add("ready");
 window.KV = { game, auto: null, step, draw, press, get mode() { return mode; }, camera, renderer, composer, get hero() { return hero; }, W };             // for the tests

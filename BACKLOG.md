@@ -17,6 +17,7 @@
 - [ ] Art from Gemini when its picture server has room again (error 503 on Dec 29, 2026)
 
 ## Done
+- [x] Dec 29, 2026: Renamed from Krittivasa to The Last Lamp
 - [x] Dec 29, 2026: Muse art put in: six story films, new hero movement drawn from its clips, side views on all figures, ten kinds of statue and prop, painted stone, cliff, bark and plaster
 - [x] Dec 29, 2026: The player is now a devotee who calls Shiva down against Gajasura, with new story pictures
 - [x] Dec 29, 2026: New staging after studying Raji's screenshots: sunset to midnight, wide camera, painted skies, great trees, cliffs, waterfalls, lotuses, torches, statues
