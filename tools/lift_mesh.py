@@ -1,10 +1,10 @@
-"""Turns a painted sheet (front and back, arms held out) into a solid painted figure, with TripoSR.
+"""Turns a painted sheet (front and back, arms held out) and a side view into a solid painted figure, with TripoSR.
 
     TRIPOSR=folder python tools/lift_mesh.py name out.npz [detail]      then tools/rig_model.py in Blender
 
 folder/code is github.com/VAST-AI-Research/TripoSR and folder/model holds its config.yaml and model.ckpt (MIT).
-Runs offline. The front painting gives the shape; the paint is laid back on from the front and the back, and
-the sides take the colours TripoSR worked out, so nothing is smeared. joints: pixels on a 900 x 600 sheet.
+Runs offline. The front painting gives the shape; the paint is laid back on from the front and the back.
+Head, hips and legs take art/sheets/name-side.jpg (facing left) on their sides; arms and flanks take TripoSR's colours. joints: pixels on a 900 x 600 sheet.
 """
 import os, sys, types, json, time
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -28,13 +28,17 @@ FIG = dict(
     gajasura=dict(metres=4.7, faces=15000, back=.24, joints=J(177, 320, 270, 210, 150, 130, 60, (256, 97, 200), (305, 52, 270), (335, 25, 320), (345, 12, 385), (218, 136, 350), (230, 125, 455), (240, 110, 530), (250, 95, 568))))[name]
 
 # ---- the two views, cut out of the paper
-a = np.asarray(Image.open(ROOT / f"art/sheets/{name}-open.jpg").convert("RGB")).astype(float); H, W = a.shape[:2]; q = W / 900; yy, xx = np.mgrid[0:H, 0:W]
-rim = np.zeros((H, W), bool); rim[:22] = True; rim[:, W // 2 - 60:W // 2 + 20] = True; fit = lambda y, x: np.stack([np.ones_like(x), x / W, y / H, (x / W) ** 2, (y / H) ** 2, x * y / W / H], -1).astype(float)
-bg = np.broadcast_to(np.median(a[rim], 0), a.shape)
-for near_ in (16, 12, 10):                      # the paper is not quite even: fit it again and again to whatever still looks like paper
-    paper = (np.abs(a - bg).max(2) < near_) & (nd.uniform_filter(np.abs(a - bg).max(2), 9) < near_); bg = fit(yy, xx) @ np.linalg.lstsq(fit(yy[paper], xx[paper]), a[paper], rcond=None)[0]
-d = a - bg; grey = d - d.mean(2, keepdims=True)
-fg = (np.abs(d).max(2) > 26) & ~((np.abs(grey).max(2) < 9) & (yy > H * .90) & (d.mean(2) > -75)); fg = nd.binary_fill_holes(nd.binary_opening(fg))
+def lift(path, sheet):
+    a = np.asarray(Image.open(path).convert("RGB")).astype(float); H, W = a.shape[:2]; yy, xx = np.mgrid[0:H, 0:W]; rim = np.zeros((H, W), bool); rim[:22] = True
+    if sheet: rim[:, W // 2 - 60:W // 2 + 20] = True
+    else: rim[:, :40] = rim[:, -40:] = True
+    fit = lambda y, x: np.stack([np.ones_like(x), x / W, y / H, (x / W) ** 2, (y / H) ** 2, x * y / W / H], -1).astype(float)
+    bg = np.broadcast_to(np.median(a[rim], 0), a.shape)
+    for near_ in (16, 12, 10):                   # the paper is not quite even: fit it again and again to whatever still looks like paper
+        paper = (np.abs(a - bg).max(2) < near_) & (nd.uniform_filter(np.abs(a - bg).max(2), 9) < near_); bg = fit(yy, xx) @ np.linalg.lstsq(fit(yy[paper], xx[paper]), a[paper], rcond=None)[0]
+    d = a - bg; grey = d - d.mean(2, keepdims=True)
+    fg = (np.abs(d).max(2) > 26) & ~((np.abs(grey).max(2) < 9) & (yy > H * .90) & (d.mean(2) > -75)); return a, nd.binary_fill_holes(nd.binary_opening(fg))
+a, fg = lift(ROOT / f"art/sheets/{name}-open.jpg", True); H, W = a.shape[:2]; q = W / 900
 def cut(x0, x1):
     m = np.zeros_like(fg); m[:, x0:x1] = fg[:, x0:x1]; l, n = nd.label(m); m = l == 1 + int(np.argmax(nd.sum(m, l, range(1, n + 1)))); Y, X = np.nonzero(m); return m, Y.min(), Y.max() + 1, X.min(), X.max() + 1
 mid = int(np.argmin(nd.gaussian_filter1d(fg.sum(0)[int(W * .35):int(W * .65)].astype(float), 25)) + W * .35); front, back = cut(0, mid), cut(mid, W)
@@ -82,19 +86,29 @@ def seen(sign):                                  # is anything in front of this 
     key = lambda p: (np.round(p[:, 0] / cell).astype(int) + 400) * 1000 + np.round(p[:, 2] / cell).astype(int); z = np.full(1000 * 800, 1e9); np.minimum.at(z, key(V), V[:, 1] * sign); return np.clip(1.6 - (Pt[:, 1] * sign - z[key(Pt)]) / (cell * 3.2), 0, 1)
 ss = lambda x, lo, hi: (lambda t: t * t * (3 - 2 * t))(np.clip((x - lo) / (hi - lo), 0, 1))
 def look(tex, X, Y): return np.stack([nd.map_coordinates(tex[..., c], [Y, X], order=1, mode="nearest") for c in range(3)], 1)
-FX, FY = Pt[:, 0] / k + cx, y1 - Pt[:, 2] / k; pf = look(spread(front[0]), FX, FY); wf = ss(-Nt[:, 1], .12, .42) * seen(1)
-mb, by0, by1, bx0, bx1 = back; u = (FX - x0) / (x1 - x0); pb = look(spread(mb), bx1 - u * (bx1 - bx0), (FY - y0) / (y1 - y0) * (by1 - by0) + by0); wb = ss(Nt[:, 1], .10, .4) * seen(-1)
-dist, near = cKDTree(V).query(Pt, 6, workers=4); w = 1 / (dist + 1e-4); own = (tc[near] * w[..., None]).sum(1) / w.sum(1)[:, None]
-good = wf > .9
-for c in range(3): own[:, c] = (own[:, c] - own[good, c].mean()) * min(1.25, pf[good, c].std() / own[good, c].std()) + pf[good, c].mean()
-own = np.clip(own, 0, 255); rest = 1 - np.maximum(wf, wb); col = (pf * wf[:, None] + pb * wb[:, None] + own * rest[:, None]) / (wf + wb + rest)[:, None]
-tex = np.zeros((SIZE, SIZE, 3)); tex[hit] = col; i = nd.distance_transform_edt(~hit, return_indices=True)[1]; tex = tex[i[0], i[1]]
 # ---- joints: the depth of each is the middle of the body there
 j = {}
 for n_, (x, y) in FIG["joints"].items():
     X, Z = (x * q - cx) * k, (y1 - y * q) * k; near = np.hypot(V[:, 0] - X, V[:, 2] - Z) < FIG["metres"] * .03; Y = V[near, 1]; j[n_] = [X, float((Y.min() + Y.max()) / 2) if len(Y) else 0., Z]
 for n_ in ("top", "head", "neck", "chest", "spine", "hips"): j[n_][1] = j["hips"][1] * .5 + j["neck"][1] * .5
 for s_ in "LR": j["toe" + s_][1] = j["ankle" + s_][1] - .055 * FIG["metres"]
+def flank():                                     # the side view, stretched row by row to the depth the body has at that height
+    sa, sf = lift(ROOT / f"art/sheets/{name}-side.jpg", False); l, n = nd.label(sf); sf = l == 1 + int(np.argmax(nd.sum(sf, l, range(1, n + 1)))); Y = np.nonzero(sf.any(1))[0]; t0, t1 = Y.min(), Y.max() + 1; i = nd.distance_transform_edt(~nd.binary_erosion(sf, iterations=4), return_indices=True)[1]; paint = sa[i[0], i[1]]
+    def far(P, chain): return np.min([np.linalg.norm(P - a_ - np.clip((P - a_) @ (b_ - a_) / ((b_ - a_) @ (b_ - a_)), 0, 1)[:, None] * (b_ - a_), axis=1) for a_, b_ in [(np.array(j[c]), np.array(j[d_])) for c, d_ in chain]], axis=0)
+    arm = lambda P: far(P, [(a_ + s_, b_ + s_) for s_ in "LR" for a_, b_ in (("shoulder", "elbow"), ("elbow", "wrist"), ("wrist", "finger"))]) < .8 * far(P, [("hips", "chest"), ("chest", "head"), ("head", "top")] + [(a_ + s_, b_ + s_) for s_ in "LR" for a_, b_ in (("hip", "knee"), ("knee", "ankle"))])
+    N_ = 160; Vb = V[~arm(V)]; b_ = np.clip((Vb[:, 2] / FIG["metres"] * N_).astype(int), 0, N_ - 1); lo, hi = np.full(N_, 1e9), np.full(N_, -1e9); np.minimum.at(lo, b_, Vb[:, 1]); np.maximum.at(hi, b_, Vb[:, 1]); ok = hi > lo; lo, hi = (nd.gaussian_filter1d(np.interp(np.arange(N_), np.arange(N_)[ok], e[ok]), 1.2) for e in (lo, hi))
+    rows = np.arange(t0, t1); pl = nd.gaussian_filter1d(np.array([np.argmax(sf[r]) for r in rows], float), 5); pr = nd.gaussian_filter1d(np.array([sf.shape[1] - np.argmax(sf[r][::-1]) for r in rows], float), 5)
+    h = np.clip(Pt[:, 2] / FIG["metres"], 0, 1); at_ = lambda e: np.interp(h * N_ - .5, np.arange(N_), e); u = np.clip((Pt[:, 1] - at_(lo)) / (at_(hi) - at_(lo)), .03, .97); r = (1 - h) * (t1 - t0 - 1); X_ = np.interp(r, np.arange(len(rows)), pl); X_ += u * (np.interp(r, np.arange(len(rows)), pr) - X_)
+    sh, fi_ = j["shoulderL"][2] / FIG["metres"], .40; clear = np.maximum(ss(h, sh + .005, sh + .04), ss(h, fi_ + .03, fi_ - .02)); return ss(np.abs(Nt[:, 0]), .35, .7) * clear * ~arm(Pt), look(paint, X_, r + t0)
+FX, FY = Pt[:, 0] / k + cx, y1 - Pt[:, 2] / k; pf = look(spread(front[0]), FX, FY); ws, side = flank(); wf = ss(-Nt[:, 1], .12 + .2 * ws, .42 + .22 * ws) * seen(1)
+mb, by0, by1, bx0, bx1 = back; u = (FX - x0) / (x1 - x0); pb = look(spread(mb), bx1 - u * (bx1 - bx0), (FY - y0) / (y1 - y0) * (by1 - by0) + by0); wb = ss(Nt[:, 1], .10 + .2 * ws, .4 + .22 * ws) * seen(-1)
+dist, near = cKDTree(V).query(Pt, 6, workers=4); w = 1 / (dist + 1e-4); own = (tc[near] * w[..., None]).sum(1) / w.sum(1)[:, None]
+good = wf > .9
+for c in range(3): own[:, c] = (own[:, c] - own[good, c].mean()) * min(1.25, pf[good, c].std() / own[good, c].std()) + pf[good, c].mean()
+own = np.clip(own, 0, 255); own = own * (1 - ws[:, None]) + side * ws[:, None]; rest = 1 - np.maximum(wf, wb); col = (pf * wf[:, None] + pb * wb[:, None] + own * rest[:, None]) / (wf + wb + rest)[:, None]
+if name == "devotee":                            # the pale border between his legs stretches when he runs: make it the cloth's own orange
+    pale = (np.abs(Pt[:, 0]) < .13) & (Pt[:, 2] > .2) & (Pt[:, 2] < .92); g_ = ss(col[:, 2], 60, 120)[:, None] * pale[:, None]; col = col * (1 - g_) + np.array([176, 58, 26.]) * (col.mean(1, keepdims=True) / 170) * g_
+tex = np.zeros((SIZE, SIZE, 3)); tex[hit] = col; i = nd.distance_transform_edt(~hit, return_indices=True)[1]; tex = tex[i[0], i[1]]
 UV = np.stack([uv[fi][..., 0], 1 - uv[fi][..., 1]], -1); v, f = v, vm[fi]; extra = {}
 if name == "gajasura":                           # the trunk and the tusks: tapering tubes with paint of their own in a strip under the picture
     face = V[(np.abs(V[:, 0]) < .12) & (np.abs(V[:, 2] - (y1 - 150 * q) * k) < .12), 1].min(); z0 = (y1 - 146 * q) * k; strip = 256; h2 = SIZE + strip; sk = np.array([92, 80, 92.]); rng = np.random.default_rng(3)

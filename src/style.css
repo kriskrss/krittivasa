@@ -26,3 +26,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night)
 @media (max-height: 460px) { .card h1 { font-size: 44px; } #hint { font-size: 17px; bottom: 6%; max-width: 44vw; } .card.story { padding-bottom: 14px; } .card.story p { font-size: 18px; } #touch button { width: 62px; height: 62px; font-size: 12px; } }
 @media (orientation: portrait) { #hint { bottom: 270px; font-size: 19px; } #stick { width: 108px; height: 108px; left: 14px; } #stick i { left: 28px; top: 28px; } #touch button { width: 60px; height: 60px; font-size: 12px; } #touch [data-key=dash] { right: 178px; } #touch [data-key=use] { right: 178px; } }
 .card.story p { font-size: clamp(20px, 2.6vw, 30px); }
+#film { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; pointer-events: none; } #film.on { opacity: 1; }
+.card.story::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0b103000 45%, #0b1030ee 88%); pointer-events: none; } .card > :not(#film) { position: relative; z-index: 1; }

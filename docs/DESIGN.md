@@ -39,3 +39,12 @@ the light, the air and the camera of each place.
 
 `src/level.js` where things are · `src/sim.js` the rules, no drawing · `src/main.js` drawing and
 menus · `src/input.js` controls · `tools/playtest.js` plays the level by script
+
+## Movement
+
+The hero's poses are in `K` in `src/actors.js`, drawn by eye from the clips Muse made (`art/muse/2-moves.md`).
+A pose says where the right hand is, which way the trishul looks and where the left hand holds it; both arms
+are then bent to reach, so the hands stay on the shaft. Only the drawing changed: when a blow lands is still
+decided in `src/sim.js`. Shiva's third strike is a whirl, the devotee's an overhead blow.
+
+Story pages play a film from `assets/films` over the still picture, which stays if the film cannot play.

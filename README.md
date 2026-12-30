@@ -36,6 +36,7 @@ The story, its source and the rules of the level are in [docs/DESIGN.md](docs/DE
 | `art/sheets`, `art/figures` | The painted model sheets and the measurements taken from them |
 | `tools/playtest.js` | Plays the whole level by script: `node tools/playtest.js 40` |
 | `tools/lift_mesh.py`, `rig_model.py` | Turn a painted sheet into a 3D figure with a skeleton, using TripoSR |
+| `art/muse/` | The prompts Muse worked from, and its pictures. The clips stay on the Mac (not in git); small copies are in `assets/films` |
 | `tools/lift_statue.py` | Turns one painting of a statue into a model, with TripoSR |
 | `tools/make_kit.py` | Models the buildings, cliffs, trees and plants: `blender -b --python tools/make_kit.py` |
 | `tools/make_audio.py`, `synth.py` | Make the music (raga Bhairav) and sounds |

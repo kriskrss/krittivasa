@@ -1,8 +1,9 @@
 """Turns one painting of a statue into a solid model, with TripoSR.
 
-    TRIPOSR=folder python tools/lift_statue.py name metres faces [turn]     art/sheets/statue-name.jpg -> assets/models/statue-name.glb
+    TRIPOSR=folder python tools/lift_statue.py name metres faces [turn | round]     art/sheets/statue-name.jpg -> assets/models/statue-name.glb
 
 The front keeps the painting; the sides and back take stone from its darker parts. turn: degrees, for a three-quarter painting.
+round: something made on a wheel, like an urn. Its outline is spun, and TripoSR is not needed.
 See lift_mesh.py for the folder."""
 import io, os, sys, types
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -12,7 +13,7 @@ from scipy import ndimage as nd
 import scipy.sparse as sp
 from skimage import measure
 from pathlib import Path
-ROOT = Path(__file__).resolve().parent.parent; T = os.environ["TRIPOSR"]; name, metres, faces = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]); turn = np.radians(float(sys.argv[4]) if len(sys.argv) > 4 else 0)
+ROOT = Path(__file__).resolve().parent.parent; T = os.environ.get("TRIPOSR", ""); name, metres, faces = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]); ROUND = sys.argv[4:] == ["round"]; turn = np.radians(float(sys.argv[4]) if len(sys.argv) > 4 and not ROUND else 0)
 a = np.asarray(Image.open(ROOT / f"art/sheets/statue-{name}.jpg").convert("RGB")).astype(float); H, W = a.shape[:2]; yy, xx = np.mgrid[0:H, 0:W]
 fit = lambda y, x: np.stack([np.ones_like(x), x / W, y / H, (x / W) ** 2, (y / H) ** 2, x * y / W / H], -1).astype(float); rim = np.zeros((H, W), bool); rim[:14] = rim[:, :90] = rim[:, -90:] = True
 bg = np.broadcast_to(np.median(a[rim], 0), a.shape)
@@ -20,6 +21,15 @@ for n in (18, 12, 9): paper = (np.abs(a - bg).max(2) < n) & (nd.uniform_filter(n
 d = a - bg; soft = (np.abs(d - d.mean(2, keepdims=True)).max(2) < 6) & (d.mean(2) > -60)                          # the soft shadow on the paper is not stone
 m = nd.binary_fill_holes(nd.binary_opening((np.abs(d).max(2) > 24) & ~soft, iterations=2)); l, n = nd.label(m); m = l == 1 + int(np.argmax(nd.sum(m, l, range(1, n + 1)))); Y, X = np.nonzero(m); y0, y1, x0, x1 = Y.min(), Y.max() + 1, X.min(), X.max() + 1
 inner = nd.binary_erosion(m, iterations=4); i = nd.distance_transform_edt(~inner, return_indices=True)[1]; full = a[i[0], i[1]]
+if ROUND:
+    rows = np.linspace(y1 - 1, y0, faces // 80).round().astype(int); cx = (x0 + x1) / 2; k = metres / (y1 - y0); n = 40; r = np.maximum(nd.gaussian_filter1d(m[rows].sum(1) / 2, .6) * k, .002); t = np.arange(n + 1) * 2 * np.pi / n
+    P = np.stack([(r[:, None] * np.sin(t)), np.broadcast_to(((y1 - 1 - rows) * k)[:, None], (len(rows), n + 1)), (r[:, None] * np.cos(t))], -1).reshape(-1, 3); g = np.arange(len(rows) - 1)[:, None] * (n + 1) + np.arange(n); f = np.concatenate([np.stack([g, g + 1, g + n + 2], -1).reshape(-1, 3), np.stack([g, g + n + 2, g + n + 1], -1).reshape(-1, 3)])
+    uv = np.stack([np.clip(P[:, 0] / ((x1 - x0) * k) * .97 + .5, 0, 1), np.clip(P[:, 1] / metres, 0, 1)], 1)
+def save(P, f, uv):
+    tex = Image.fromarray(np.clip(full[y0:y1, x0:x1], 0, 255).astype("uint8")).resize((1024, 1024), Image.LANCZOS); jpg = io.BytesIO(); tex.save(jpg, "JPEG", quality=88); tex = Image.open(jpg)
+    mat = trimesh.visual.material.PBRMaterial(baseColorTexture=tex, roughnessFactor=.9, metallicFactor=0); mesh = trimesh.Trimesh(P, f, visual=trimesh.visual.TextureVisuals(uv=uv, material=mat), process=False); mesh.vertex_normals
+    out = ROOT / f"assets/models/statue-{name}.glb"; mesh.export(out); print(name, len(P), "points", len(f), "faces", P.min(0).round(2), P.max(0).round(2), out.stat().st_size // 1024, "KB")
+if ROUND: save(P, f, uv); sys.exit()
 def mc(level, iso): v, f, _, _ = measure.marching_cubes(level.cpu().numpy(), iso); return torch.from_numpy(v[:, ::-1].copy()).float(), torch.from_numpy(f.copy()).long()
 sys.modules["torchmcubes"] = types.SimpleNamespace(marching_cubes=mc); sys.modules["rembg"] = types.SimpleNamespace(remove=None, new_session=None); sys.path.insert(0, T + "/code")
 import tsr.models.tokenizers.image as ti
@@ -40,7 +50,4 @@ P, f = fast_simplification.simplify(P.astype("f4"), f.astype("i4"), target_count
 if np.einsum("ij,ij->i", P[f[:, 0]], np.cross(P[f[:, 1]], P[f[:, 2]])).sum() < 0: f = f[:, ::-1]
 uv = np.stack([np.clip(P[:, 0] / ((x1 - x0) * k) + .5, 0, 1), np.clip(P[:, 1] / metres, 0, 1)], 1)
 z = P[:, 2]; P[:, 2] -= (z.min() + z.max()) / 2; P[:, 1] -= P[:, 1].min(); R = np.array([[np.cos(turn), 0, np.sin(turn)], [0, 1, 0], [-np.sin(turn), 0, np.cos(turn)]]); P = P @ R.T
-tex = Image.fromarray(np.clip(full[y0:y1, x0:x1], 0, 255).astype("uint8")).resize((1024, 1024), Image.LANCZOS)
-jpg = io.BytesIO(); tex.save(jpg, "JPEG", quality=90); tex = Image.open(jpg)
-mat = trimesh.visual.material.PBRMaterial(baseColorTexture=tex, roughnessFactor=.9, metallicFactor=0); mesh = trimesh.Trimesh(P, f, visual=trimesh.visual.TextureVisuals(uv=uv, material=mat), process=False); mesh.vertex_normals
-out = ROOT / f"assets/models/statue-{name}.glb"; mesh.export(out); print(name, len(P), "points", len(f), "faces", P.min(0).round(2), P.max(0).round(2), out.stat().st_size // 1024, "KB")
+save(P, f, uv)

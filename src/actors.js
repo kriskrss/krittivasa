@@ -14,7 +14,7 @@ const Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3()
 
 export class Actor {
   constructor(scene, name, { glow = 0x28407a, scale = 1 } = {}) {
-    this.root = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.lean); scene.add(this.root);
+    this.root = new THREE.Group(); this.turn = new THREE.Group(); this.lean = new THREE.Group(); this.root.add(this.turn); this.turn.add(this.lean); this.size = scale / 1.08 * (name === "shiva" ? 1.95 / 1.78 : 1); scene.add(this.root);
     const m = clone(store[name]); m.scale.setScalar(scale); this.lean.add(m); m.updateMatrixWorld(true);
     this.bones = {}; this.mats = [];
     m.traverse(o => {
@@ -26,7 +26,7 @@ export class Actor {
         this.mats.push(a);
       }
     });
-    this.flash = { value: new THREE.Color(0, 0, 0) }; this.hold = null; this.holdTurn = new THREE.Quaternion(); this.t = 0; this.bob = 0;
+    this.flash = { value: new THREE.Color(0, 0, 0) }; this.hold = null; this.holdTurn = new THREE.Quaternion(); this.t = 0; this.bob = 0; this.at = { grip: new THREE.Vector3(-.37, 1.12, .24), yaw: 0, pitch: 1.5, two: 0, both: 0, hand: .16, shift: 0, on: 0 };
   }
   give(thing, hand = "handR") { this.hold = thing; this.holdBone = this.bones[hand].o; this.root.parent.add(thing); }
   /* Eases every bone towards the pose. */
@@ -35,12 +35,29 @@ export class Actor {
     for (const [n, b] of Object.entries(this.bones)) {
       const r = P[n] || [0, 0, 0]; Q.setFromEuler(E.set(r[0], r[1], r[2])); Q.premultiply(b.inv).multiply(b.w); b.o.quaternion.slerp(Q, k);
     }
-    const [lx, ly, lz] = P.lean || [0, 0, 0]; this.lean.quaternion.slerp(Q.setFromEuler(E.set(lx, ly, lz)), k); this.bob += ((P.bob || 0) - this.bob) * k; this.lean.position.y = this.bob;
+    const [lx, ly, lz] = P.lean || [0, 0, 0]; this.lean.quaternion.slerp(Q.setFromEuler(E.set(lx, ly, lz)), k); this.bob += ((P.bob || 0) - this.bob) * k; this.lean.position.y = this.bob; this.turn.rotation.y = P.spin || 0;
+    const h = this.at; h.shift += ((P.shift || 0) - h.shift) * k; this.lean.position.z = h.shift * this.size; h.on = P.grip ? 1 : 0;
+    if (P.grip) { h.grip.lerp(V.set(...P.grip), k); h.yaw += (P.aim[0] - h.yaw) * k; h.pitch += (P.aim[1] - h.pitch) * k; h.hand += ((P.hand || 0) - h.hand) * k; h.both += ((P.two ? 1 : 0) - h.both) * k; if (P.two) h.two += (P.two - h.two) * k; }
     if (this.hold) this.holdTurn.slerp(Q.setFromEuler(E.set(...(P.hold || [0, 0, 0]))), k);
+  }
+  /* Bends one arm so that its hand comes to a point. */
+  reach(side, to, k = 1) {
+    const A = this.bones["arm" + side].o, B = this.bones["fore" + side].o, H = this.bones["hand" + side].o, s = A.getWorldPosition(new THREE.Vector3()), e = B.getWorldPosition(new THREE.Vector3()), h = H.getWorldPosition(new THREE.Vector3()), t = h.clone().lerp(to, k), a = s.distanceTo(e), b = e.distanceTo(h);
+    const d = t.clone().sub(s), far = Math.min(d.length(), (a + b) * .995); d.normalize(); const near = Math.max(-1, Math.min(1, (a * a + far * far - b * b) / (2 * a * far)));
+    const out = new THREE.Vector3(side === "L" ? .55 : -.55, -1, -.35).applyQuaternion(this.turn.getWorldQuaternion(Q)); out.addScaledVector(d, -out.dot(d)).normalize();       // elbows point down and out
+    const elbow = s.clone().addScaledVector(d, a * near).addScaledVector(out, a * Math.sqrt(1 - near * near)), hand = s.clone().addScaledVector(d, far);
+    const swing = (o, from, want) => { const q = new THREE.Quaternion().setFromUnitVectors(from.normalize(), want.normalize()), w = o.getWorldQuaternion(new THREE.Quaternion()), p = o.parent.getWorldQuaternion(new THREE.Quaternion()); o.quaternion.copy(p.invert().multiply(q).multiply(w)); o.updateMatrixWorld(true); };
+    swing(A, e.sub(s), elbow.clone().sub(s)); B.getWorldPosition(e); H.getWorldPosition(h); swing(B, h.sub(e), hand.sub(e));
   }
   settle() {                                    // after the root has moved: put the weapon in the hand
     this.root.updateMatrixWorld(true);
-    if (this.hold) { this.holdBone.getWorldPosition(V); this.hold.position.copy(V); this.hold.quaternion.copy(this.root.quaternion).multiply(this.lean.quaternion).multiply(this.holdTurn); }
+    if (this.at.on && this.hold) {
+      const h = this.at, z = this.size, aim = this.turn.getWorldQuaternion(new THREE.Quaternion()).multiply(Q.setFromEuler(E.set(0, h.yaw, 0))).multiply(Q.setFromEuler(E.set(Math.PI / 2 - h.pitch, 0, 0))), along = new THREE.Vector3(0, 1, 0).applyQuaternion(aim);
+      this.reach("R", this.turn.localToWorld(new THREE.Vector3(h.grip.x * z, h.grip.y * z + this.bob, h.grip.z * z + h.shift * z)));
+      const wrist = this.holdBone.getWorldPosition(new THREE.Vector3()), palm = wrist.clone().sub(this.bones.foreR.o.getWorldPosition(V)).normalize().multiplyScalar(.075 * z).add(wrist);
+      this.hold.quaternion.copy(aim); this.hold.position.copy(palm).addScaledVector(along, -h.hand * z);
+      if (h.both > .02) this.reach("L", wrist.addScaledVector(along, h.two * z), h.both);
+    } else if (this.hold) { this.holdBone.getWorldPosition(V); this.hold.position.copy(V); this.hold.quaternion.copy(this.root.quaternion).multiply(this.lean.quaternion).multiply(this.holdTurn); }
     this.flash.value.multiplyScalar(.86);
   }
   remove() { this.root.removeFromParent(); this.hold?.removeFromParent(); for (const m of this.mats) m.dispose(); }
@@ -74,7 +91,7 @@ export function bow() { const g = new THREE.Group(); g.add(tube([[0, .75, -.18],
 const rest = { armL: [0, 0, -.42], armR: [-.15, 0, .30], foreL: [-.25, 0, 0], foreR: [-.75, 0, 0] };
 const over = (a, b) => ({ ...a, ...b });
 const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
-const between = (A, B, t) => { const o = {}; t = ease(t); for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) { if (n === "bob") { o.bob = (A.bob || 0) * (1 - t) + (B.bob || 0) * t; continue; } const a = A[n] || [0, 0, 0], b = B[n] || [0, 0, 0]; o[n] = a.map((x, i) => x + (b[i] - x) * t); } return o; };
+const between = (A, B, t) => { const o = {}; t = ease(t); for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) { if (typeof (A[n] ?? B[n]) === "number") { const a = A[n] || 0, b = B[n] || 0; o[n] = a + (b - a) * t; continue; } if (n === "grip" || n === "aim") { const a = A[n] || B[n], b = B[n] || A[n]; o[n] = a.map((x, i) => x + (b[i] - x) * t); continue; } const a = A[n] || [0, 0, 0], b = B[n] || [0, 0, 0]; o[n] = a.map((x, i) => x + (b[i] - x) * t); } return o; };
 
 export function walkCycle(ph, k = 1, lean = .14) {
   const s = Math.sin(ph), c = Math.cos(ph);
@@ -82,28 +99,52 @@ export function walkCycle(ph, k = 1, lean = .14) {
     thighL: [-s * .85 * k - .1 * k, 0, 0], thighR: [s * .85 * k - .1 * k, 0, 0], shinL: [(.25 + .95 * Math.max(0, c)) * k, 0, 0], shinR: [(.25 + .95 * Math.max(0, -c)) * k, 0, 0], footL: [-.15 * k, 0, 0], footR: [-.15 * k, 0, 0],
     armL: [s * .8 * k, 0, -.42], foreL: [-.6 * k - .2, 0, 0] };
 }
-const WIND = [
-  { chest: [0, -.95, 0], spine: [0, -.4, 0], armR: [-.4, -.7, -.5], foreR: [-.9, 0, 0], armL: [-.7, 0, -.1], foreL: [-.9, 0, 0], thighL: [-.5, 0, 0], shinL: [.6, 0, 0], thighR: [.35, 0, 0], shinR: [.3, 0, 0], bob: -.12, hold: [1.45, -1.4, 0] },
-  { chest: [0, .95, 0], spine: [0, .4, 0], armR: [-1.1, .9, .5], foreR: [-.7, 0, 0], armL: [.4, 0, -.3], thighR: [-.5, 0, 0], shinR: [.6, 0, 0], thighL: [.35, 0, 0], shinL: [.3, 0, 0], bob: -.12, hold: [1.45, 1.5, 0] },
-  { chest: [-.35, 0, 0], armR: [-2.9, 0, .1], foreR: [-.5, 0, 0], armL: [-2.6, 0, -.1], foreL: [-.6, 0, 0], thighL: [-.9, 0, 0], shinL: [1.2, 0, 0], shinR: [.3, 0, 0], bob: .1, hold: [-.9, 0, 0] },
+/* The hero's moves, drawn from the clips in art/muse (2-moves.md). grip: where the right hand is, in metres before a man
+   1.92 tall (x to his left, z forward). aim: which way the points look, [turn, height]. two: how far along the shaft the
+   left hand holds. hand: where on the shaft the right one is. shift: a step forward. */
+const low = (l, r, sl, sr) => ({ thighL: [l, 0, .1], thighR: [r, 0, -.1], shinL: [sl, 0, 0], shinR: [sr, 0, 0] });
+const K = {
+  right: { hips: [0, -.40, 0], spine: [0, -.25, 0], chest: [0, -.45, 0], head: [0, .85, 0], ...low(-.55, .30, .65, .35), bob: -.13, shift: -.06, grip: [-.36, 1.16, .20], aim: [-2.0, .30], two: -.30, hand: .05 },
+  front: { hips: [.05, .1, 0], spine: [.1, .1, 0], chest: [.12, .1, 0], head: [-.15, -.15, 0], ...low(-.75, .5, .7, .3), bob: -.17, shift: .14, grip: [-.10, 1.16, .46], aim: [0, .05], two: .12, hand: -.20 },
+  left:  { hips: [.05, .45, 0], spine: [.1, .28, 0], chest: [.1, .45, 0], head: [-.1, -.8, 0], ...low(-.70, .62, .75, .25), bob: -.19, shift: .20, grip: [.08, 1.13, .38], aim: [1.75, .0], two: .17, hand: -.20 },
+  back:  { hips: [.05, -.45, 0], spine: [.1, -.28, 0], chest: [.1, -.45, 0], head: [-.1, .8, 0], ...low(.55, -.75, .3, .8), bob: -.19, shift: .20, grip: [-.36, 1.12, .28], aim: [-1.75, .02], two: -.22, hand: -.02 },
+  high:  { hips: [-.1, 0, 0], spine: [-.12, 0, 0], chest: [-.22, 0, 0], head: [.1, 0, 0], ...low(-.35, .15, .55, .25), footL: [.5, 0, 0], footR: [.5, 0, 0], bob: .10, shift: .05, grip: [-.13, 1.78, .08], aim: [0, 2.45], two: -.26, hand: .0 },
+  slam:  { hips: [.15, 0, 0], spine: [.3, 0, 0], chest: [.38, 0, 0], head: [-.45, 0, 0], ...low(-1.35, .70, 1.15, .45), footR: [.4, 0, 0], bob: -.36, shift: .42, grip: [-.08, .84, .50], aim: [0, -.38], two: -.26, hand: .0 },
+  whirl: { hips: [0, 0, 0], chest: [0, .2, 0], ...low(-1.25, .05, 1.7, .1), bob: .02, shift: .1, grip: [-.42, 1.30, .22], aim: [-1.45, .05], two: -.30, hand: -.1 },
+  spent: { hips: [.05, -.5, 0], spine: [.1, -.2, 0], chest: [.1, -.35, 0], head: [-.1, .8, 0], ...low(.75, -1.15, .4, 1.1), bob: -.30, shift: .3, grip: [-.40, 1.12, .25], aim: [-1.6, .04], two: -.28, hand: -.05 },
+  cast:  { hips: [.1, .45, 0], spine: [.15, .25, 0], chest: [.15, .35, 0], head: [-.2, -.8, 0], ...low(-.75, .60, .7, .45), footR: [.4, 0, 0], armL: [.8, 0, -.5], foreL: [-.3, 0, 0], bob: -.16, shift: .22, grip: [-.02, 1.42, .60], aim: [0, .1], hand: 0 },
+  ready: { chest: [0, -.12, 0], head: [0, .1, 0], armL: [.05, 0, -.42], foreL: [-.35, 0, 0], thighL: [-.12, 0, .10], thighR: [.06, 0, -.08], shinL: [.16, 0, 0], shinR: [.10, 0, 0], bob: -.03, grip: [-.37, 1.12, .24], aim: [0, 1.52], hand: .16 },
+};
+const track = (keys, t) => { let i = keys.findIndex(k => k[0] > t); if (i < 0) return keys[keys.length - 1][1]; if (!i) return keys[0][1]; const [a, A] = keys[i - 1], [b, B] = keys[i]; return between(A, B, (t - a) / (b - a)); };
+const STRIKE = [
+  [[0, K.right], [.09, K.right], [.16, K.front], [.24, K.left], [.40, over(K.left, { aim: [2.05, -.1], bob: -.15 })]],
+  [[0, over(K.left, { aim: [2.05, .05] })], [.09, K.left], [.16, K.front], [.24, K.back], [.40, over(K.back, { aim: [-2.1, -.1], bob: -.15 })]],
+  [[0, K.high], [.17, K.high], [.29, K.slam], [.54, over(K.slam, { bob: -.33 })], [.68, K.ready]],
 ];
-const HIT = [
-  { chest: [.1, .8, 0], spine: [.1, .35, 0], armR: [-1.45, .7, .3], foreR: [-.15, 0, 0], armL: [.5, 0, -.5], thighL: [-.75, 0, 0], shinL: [.75, 0, 0], thighR: [.6, 0, 0], shinR: [.15, 0, 0], bob: -.18, hold: [1.5, 1.2, 0] },
-  { chest: [.1, -.8, 0], spine: [.1, -.35, 0], armR: [-1.35, -.9, -.1], foreR: [-.2, 0, 0], armL: [-.8, 0, -.5], thighR: [-.75, 0, 0], shinR: [.75, 0, 0], thighL: [.6, 0, 0], shinL: [.15, 0, 0], bob: -.18, hold: [1.5, -1.3, 0] },
-  { chest: [.55, 0, 0], spine: [.25, 0, 0], armR: [-1.0, 0, .1], foreR: [-.2, 0, 0], armL: [-1.0, 0, -.1], foreL: [-.4, 0, 0], thighL: [-1.2, 0, 0], shinL: [1.35, 0, 0], thighR: [.5, 0, 0], shinR: [1.0, 0, 0], bob: -.42, hold: [1.75, 0, 0] },
-];
+const WHIRL = [[0, over(K.right, { spin: 0 })], [.12, over(K.whirl, { spin: .2 })], [.40, over(K.whirl, { spin: 5.6 })], [.50, over(K.spent, { spin: 6.283 })], [.68, over(K.spent, { spin: 6.283 })]];
 
-export function poseShiva(a, p, time, dt) {
-  const v = Math.hypot(p.vx, p.vz), upright = { hold: [.06, 0, .05] }; let P, rate = 16;
-  a.t += dt * (3.2 + v * 1.45);
-  if (p.hurtTime) P = { lean: [-.35, 0, 0], chest: [-.2, 0, 0], armL: [.5, 0, .4], armR: [.4, 0, -.3], thighL: [-.5, 0, 0], shinL: [.6, 0, 0], hold: [.3, 0, -.4] };
-  else if (p.drum) P = { head: [-.25, 0, 0], armR: [-2.7, 0, .2], foreR: [-.25, 0, Math.sin(time * 40) * .3], armL: [-.6, 0, .9], foreL: [-.6, 0, 0], thighL: [-1.25, 0, .55], shinL: [1.5, 0, 0], shinR: [.25, 0, 0], thighR: [-.12, 0, 0], bob: -.03, hold: [0, time * 12 % 6.28, 0] };   // one foot raised, as in the dance
-  else if (p.dash) { P = { lean: [.75, 0, 0], bob: -.25, armL: [.9, 0, -.3], armR: [.5, 0, .2], thighL: [-1.2, 0, 0], shinL: [1.3, 0, 0], thighR: [.6, 0, 0], shinR: [.6, 0, 0], head: [-.5, 0, 0], hold: [1.1, 0, 0] }; rate = 30; }
-  else if (p.attack) { const { step, t, move } = p.attack; P = t < move.from ? WIND[step] : between(WIND[step], HIT[step], (t - move.from) / (move.to - move.from) * 1.5); if (t > move.to + .12) P = between(HIT[step], over(rest, upright), (t - move.to - .12) / .25); rate = 34; }
-  else if (p.trishul) P = p.trishul.gone < 3 && !p.trishul.back ? { chest: [.2, .7, 0], armR: [-1.6, .3, .2], foreR: [0, 0, 0], armL: [.5, 0, -.3], thighL: [-.7, 0, 0], shinL: [.7, 0, 0], thighR: [.5, 0, 0], bob: -.12 } : over(v > .5 ? walkCycle(a.t, 1) : rest, { armR: [-1.4, 0, .1], foreR: [-.1, 0, 0] });
-  else if (!p.ground && p.air > .06) P = p.vy > 0 ? { lean: [.1, 0, 0], thighL: [-1.3, 0, 0], shinL: [1.5, 0, 0], thighR: [.2, 0, 0], shinR: [.7, 0, 0], armL: [-.6, 0, .9], armR: [-.3, 0, -.3], foreR: [-.4, 0, 0], hold: [.5, 0, 0] } : { thighL: [-.5, 0, 0], shinL: [.6, 0, 0], thighR: [-.2, 0, 0], shinR: [.4, 0, 0], armL: [-.2, 0, 1], armR: [-.2, 0, -.7], hold: [.35, 0, 0] };
-  else if (v > .5) P = over(rest, over(walkCycle(a.t, Math.min(1, v / 5)), { hold: [.75, 0, .1], armR: [.1, 0, .3], foreR: [-.55, 0, 0] }));
-  else { const b = Math.sin(time * 1.6); P = over(rest, over(upright, { chest: [-.02 + b * .02, 0, 0], armL: [0, 0, -.42 - b * .02], head: [0, Math.sin(time * .5) * .12, 0], thighL: [0, 0, .06], thighR: [0, 0, -.03] })); rate = 9; }
+export function runCycle(ph, k, bank = 0) {
+  const s = Math.sin(ph), c = Math.cos(ph), up = Math.max(0, Math.cos(ph + .35)), ur = Math.max(0, -Math.cos(ph + .35));
+  return { lean: [.17 * k, 0, bank], bob: (-.11 + .12 * Math.abs(Math.sin(ph - .45))) * k, hips: [0, s * .20 * k, c * .04 * k], spine: [.03, -s * .12 * k, 0], chest: [.05 * k, -s * .26 * k, 0], head: [-.16 * k, s * .16 * k, -bank * .6],
+    thighL: [(-.28 - .92 * s) * k, 0, 0], thighR: [(-.28 + .92 * s) * k, 0, 0], shinL: [(.28 + 1.45 * up) * k, 0, 0], shinR: [(.28 + 1.45 * ur) * k, 0, 0], footL: [(.5 * Math.max(0, -s) - .2 * Math.max(0, s)) * k, 0, 0], footR: [(.5 * Math.max(0, s) - .2 * Math.max(0, -s)) * k, 0, 0],
+    armL: [s * .95 * k, 0, -.34], foreL: [-.35 - (.75 - s * .25) * k, 0, 0], grip: [-.33, 1.10 + c * c * .03, .30 - s * .05 * k], aim: [0, 1.52 - .20 * k], hand: .12 };
+}
+
+export function poseShiva(a, p, time, dt, turning = 0) {
+  const v = Math.hypot(p.vx, p.vz), divine = p.shiva > 0; let P, rate = 18; a.t += dt * (3.2 + v * 1.45);
+  a.bank = (a.bank || 0) + (Math.max(-.22, Math.min(.22, -turning * .35)) - (a.bank || 0)) * Math.min(1, dt * 8);
+  if (!p.ground) a.fell = Math.min(0, p.vy); else if (a.fell < -4) { a.crouch = Math.min(.26, -a.fell * .022); a.fell = 0; } a.crouch = Math.max(0, (a.crouch || 0) - dt * 1.1);
+  if (p.hurtTime) P = over(K.ready, { lean: [-.32, 0, .08], chest: [-.25, .3, 0], armL: [-.5, 0, .3], foreL: [-.9, 0, 0], thighL: [-.6, 0, 0], shinL: [.7, 0, 0], thighR: [.3, 0, 0], bob: -.1, grip: [-.45, 1.05, .12], aim: [-.9, .9] });
+  else if (p.drum && divine) P = over(K.ready, { chest: [-.22, 0, 0], head: [-.35, 0, 0], armL: [-2.75, 0, -.35], foreL: [-.15, 0, 0], thighL: [-.05, 0, .1], shinL: [.05, 0, 0], bob: .04, grip: [-.42, 1.78, .12], aim: [-.3, 1.5], hand: 0 });      // both arms raised
+  else if (p.drum) P = { head: [-.2, 0, 0], chest: [-.1, .15, 0], armL: [-.7, 0, .9], foreL: [-.6, 0, 0], thighL: [-1.25, 0, .55], shinL: [1.5, 0, 0], shinR: [.25, 0, 0], thighR: [-.12, 0, 0], bob: -.03, grip: [-.34, 1.74, .16], aim: [Math.sin(time * 40) * .5, 1.35 + Math.sin(time * 40) * .12], hand: .1 };      // one foot raised, as in the dance
+  else if (p.dash) { P = { lean: [.42, 0, 0], hips: [0, -.35, 0], spine: [.2, 0, 0], chest: [.2, -.25, 0], head: [-.6, .5, 0], ...low(-1.55, .55, 1.55, .55), footR: [.5, 0, 0], armL: [-1.1, 0, .35], foreL: [-.4, 0, 0], bob: -.40, grip: [-.44, .92, -.05], aim: [-2.75, .12], hand: .1 }; rate = 30; }
+  else if (p.attack) { const { step, t } = p.attack; P = track(step === 2 && divine ? WHIRL : STRIKE[step], t); rate = 46; }
+  else if (p.trishul) { const run = v > .5, r = run ? runCycle(a.t, Math.min(1, v / 5), a.bank) : K.ready; P = p.trishul.gone < 5 && !p.trishul.back ? K.cast : over(r, { chest: [.05, .25, 0], armL: r.armL, grip: [-.10, 1.40, .52], aim: [0, .1], hand: 0 }); rate = 26; }
+  else if (!p.ground && p.air > .06) P = p.vy > 0 ? { lean: [.12, 0, 0], chest: [.05, -.2, 0], head: [-.15, .1, 0], thighL: [-1.65, 0, 0], shinL: [1.75, 0, 0], thighR: [.35, 0, 0], shinR: [.55, 0, 0], footR: [.6, 0, 0], footL: [.3, 0, 0], grip: [-.30, 1.28, .30], aim: [-1.1, .75], two: -.30, hand: .05 }
+    : { chest: [.12, -.1, 0], head: [.1, 0, 0], thighL: [-.75, 0, .08], shinL: [.75, 0, 0], thighR: [-.25, 0, -.08], shinR: [.65, 0, 0], armL: [-.5, 0, .8], foreL: [-.3, 0, 0], grip: [-.42, 1.45, .18], aim: [-.6, 1.1], hand: .05 };
+  else if (v > .5) P = runCycle(a.t, Math.min(1, v / 5), a.bank);
+  else { const b = Math.sin(time * 1.6); P = over(K.ready, { chest: [-.02 + b * .02, -.12, 0], armL: [.05, 0, -.42 - b * .02], head: [0, .1 + Math.sin(time * .5) * .14, 0] }); rate = 10; }
+  if (a.crouch && p.ground && !p.attack && !p.dash) { const k = a.crouch; P = over(P, { bob: (P.bob || 0) - k, thighL: [(P.thighL?.[0] || 0) - k * 2.6, 0, .1], thighR: [(P.thighR?.[0] || 0) - k * 2.2, 0, -.1], shinL: [(P.shinL?.[0] || 0) + k * 4.6, 0, 0], shinR: [(P.shinR?.[0] || 0) + k * 4.2, 0, 0], spine: [k * 1.2, 0, 0] }); }
   a.pose(P, dt, rate);
 }
 

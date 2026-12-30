@@ -24,7 +24,8 @@ function setMood(z) {
 }
 
 const TORCHES = 12, U = { clock: { value: 0 }, hero: { value: new THREE.Vector3(0, 0, 10) }, heroAt: { value: new THREE.Vector3() }, heroScale: { value: 900 }, haze: { value: mood.haze }, glow: { value: mood.glow }, sunDir: { value: mood.dir }, sunCol: { value: mood.sun }, fogR: { value: new THREE.Vector2(20, 140) },
-  night: { value: 0 }, T: { value: Array.from({ length: TORCHES }, () => new THREE.Vector4(0, -99, 0, 0)) }, torchPower: { value: 1 }, dusk: { value: null }, dark: { value: null } };
+  night: { value: 0 }, T: { value: Array.from({ length: TORCHES }, () => new THREE.Vector4(0, -99, 0, 0)) }, torchPower: { value: 1 }, dusk: { value: null }, dark: { value: null }, ...Object.fromEntries(["stone", "paving", "cliff", "bark", "plaster"].map(n => [n + "T", { value: null }])) };
+const TRI = `vec3 tri(sampler2D t, vec3 p, vec3 n){ vec3 b = pow(abs(n), vec3(4.)); b /= b.x + b.y + b.z; return texture2D(t, p.zy).rgb*b.x + texture2D(t, p.xz).rgb*b.y + texture2D(t, p.xy).rgb*b.z; }\n`;   // a painting laid on from three sides
 const NOISE = `float h3(vec3 p){ p = fract(p*.3183+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
   float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
 
@@ -40,7 +41,7 @@ const SKY = `uniform sampler2D dusk, dark; uniform float night;
     vec3 c = mix(a, b, smoothstep(.0, 1., night)); return mix(c, airAt(d), smoothstep(mix(.20, .10, night), .0, el) * mix(.9, 1., night)); }`;
 /* A painted surface: noise in the colour and the relief, torchlight, and light through leaves. Whatever stands between the
    camera and him is thinned out, and so is a gateway once he has gone through it, so he is never hidden. */
-function painted(options, paint = "", { sway = false, relief = .03, gates = [] } = {}) {
+function painted(options, paint = "", { sway = false, relief = .03, gates = [], art = [] } = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: .92, ...options, fog: false });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
@@ -54,7 +55,7 @@ function painted(options, paint = "", { sway = false, relief = .03, gates = [] }
       wp = (modelMatrix * q).xyz;
       ${sway ? "float give = 1. - color.a; vec3 blow = vec3(sin(clock*1.3 + wp.x*.6 + wp.z*.4) + .4*sin(clock*3.1 + wp.y*2.), .3*sin(clock*2.3 + wp.x), .6*cos(clock*1.1 + wp.z*.5)) * give * .09; transformed += blow; wp += blow;" : ""}
       #include <project_vertex>`);
-    s.fragmentShader = `varying vec3 wp; varying vec3 wn; uniform vec3 hero, heroAt; uniform float heroScale, torchPower; uniform vec4 T[${TORCHES}];\n` + NOISE + AIR + "\n" + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+    s.fragmentShader = `varying vec3 wp; varying vec3 wn; uniform vec3 hero, heroAt; uniform float heroScale, torchPower; uniform vec4 T[${TORCHES}];\n` + art.map(n => `uniform sampler2D ${n}T;\n`).join("") + (art.length ? TRI : "") + NOISE + AIR + "\n" + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
       float gone = 0.; { float near = hero.z - 1.1 - vViewPosition.z, d = distance(gl_FragCoord.xy, hero.xy) / max(1., heroScale / hero.z);
         if (near > 0. && d < 1. && normalize(wn).y < .5) gone = (1. - smoothstep(.45, 1., d)) * 1.1;
         if (hero.z > 0. && wp.y > heroAt.y + .06) { ${gates.map(z => `if (abs(wp.z - (${z.toFixed(2)})) < 1.7) gone = max(gone, smoothstep(.2, 1.6, ${z.toFixed(2)} - heroAt.z) * 1.1);`).join(" ")} }
@@ -69,16 +70,18 @@ function painted(options, paint = "", { sway = false, relief = .03, gates = [] }
         outgoingLight = air(outgoingLight, wp); }
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => paint + sway + relief + gates.join();
+  m.customProgramCacheKey = () => paint + sway + relief + gates.join() + art;
   return m;
 }
 
 export async function buildWorld(scene, level) {
   const kit = {}, statues = {}, L = new GLTFLoader(), tl = new THREE.TextureLoader();
   const sky = async n => { const t = await tl.loadAsync(`assets/textures/sky-${n}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.MirroredRepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
-  await Promise.all([L.loadAsync("assets/models/kit.glb").then(g => g.scene.traverse(o => { if (o.isMesh) kit[o.name] = o.geometry; })), ...["shiva", "pray", "elephant"].map(n => L.loadAsync(`assets/models/statue-${n}.glb`).then(g => g.scene.traverse(o => { if (o.isMesh) statues[n] = o; }))), sky("dusk").then(t => { U.dusk.value = t; }), sky("night").then(t => { U.dark.value = t; })]);
+  await Promise.all([L.loadAsync("assets/models/kit.glb").then(g => g.scene.traverse(o => { if (o.isMesh) kit[o.name] = o.geometry; })), ...["shiva", "pray", "elephant", "nandi", "lion", "naga", "lamp-bearer", "bell", "shrine", "urn", "fountain"].map(n => L.loadAsync(`assets/models/statue-${n}.glb`).then(g => g.scene.traverse(o => { if (o.isMesh) statues[n] = o; }))), ...["stone", "paving", "cliff", "bark", "plaster", "carving"].map(async n => { const t = await tl.loadAsync(`assets/textures/${n}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (n === "carving") kit.carving = t; else U[n + "T"].value = t; }), sky("dusk").then(t => { U.dusk.value = t; }), sky("night").then(t => { U.dark.value = t; })]);
   const W = { lamps: [], torches: [], gates: [], pillars: [], shrines: [], levers: [], rings: [], mood };
-  const gz = level.gates.map(g => g.z), stone = painted({ vertexColors: true }, "diffuseColor.rgb *= .50 + .42*grain; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10,.12,.06), smoothstep(.55,.8,n3(wp*.8+9.)) * max(N.y,0.) * .5);", { gates: gz }), plant = painted({ vertexColors: true, side: THREE.DoubleSide }, "diffuseColor.rgb *= .75 + .5*grain;", { sway: true, gates: gz });
+  const gz = level.gates.map(g => g.z), OLD = "diffuseColor.rgb *= .50 + .42*grain; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10,.12,.06), smoothstep(.55,.8,n3(wp*.8+9.)) * max(N.y,0.) * .5);", WORN = "{ vec3 q = tri(stoneT, wp*.42, N) / vec3(.619,.441,.254); float l = dot(q, vec3(.34)); diffuseColor.rgb *= mix(vec3(1.), q*l, .9); bump += l*.03; }",
+    rock = painted({ vertexColors: true }, "{ vec3 q = tri(cliffT, wp*.13 + .07*N, N); float l = dot(q, vec3(.55,.35,.1)) / .17; diffuseColor.rgb = mix(diffuseColor.rgb * l, q * dot(diffuseColor.rgb, vec3(.34)) * 4.2, .45) * (.55 + .6*grain); bump += l*.10; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.12,.05), smoothstep(.45,.75,n3(wp*.5+9.)) * smoothstep(.3,.8,N.y) * .7); }", { relief: .08, art: ["cliff"] }),
+    arcade = painted({ vertexColors: true }, OLD + "{ float red = smoothstep(2.0, 2.35, vColor.r / max(vColor.g, .001)) * step(N.y, .5); vec3 q = tri(plasterT, wp*.5, N); diffuseColor.rgb = mix(diffuseColor.rgb, q * dot(vColor.rgb, vec3(.34)) * 3.0, red * .9); }", { gates: gz, art: ["plaster"] }), stone = painted({ vertexColors: true }, WORN + "diffuseColor.rgb *= .50 + .42*grain; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10,.12,.06), smoothstep(.55,.8,n3(wp*.8+9.)) * max(N.y,0.) * .5);", { gates: gz, art: ["stone"] }), plant = painted({ vertexColors: true, side: THREE.DoubleSide }, "diffuseColor.rgb *= .75 + .5*grain; if (vColor.a > .97) { vec3 q = tri(barkT, wp*vec3(.7,.4,.7), N) / vec3(.202,.149,.108); diffuseColor.rgb *= mix(vec3(1.), q, .85); }", { sway: true, gates: gz, art: ["bark"] });
   const gold = W.gold = new THREE.MeshStandardMaterial({ color: 0xd9a03f, roughness: .4, metalness: .5, emissive: 0x3a2205 });
   const PLANTS = new Set(["tree", "bush", "flowers", "creeper", "grass", "banner", "garland", "lotus", "fern", "vines", "flameTree", "redTree"]);
 
@@ -109,7 +112,8 @@ export async function buildWorld(scene, level) {
         float n = rad / big, ringId = floor(n * 5.), f = fract(n * 5.); float count = 8. + ringId * 8., pet = abs(fract(ang / 6.28318 * count + ringId*.5) - .5) * 2.;
         gap = min(abs(f - .02), abs(f - .98)) * big / 5.; gap = min(gap, abs(pet - (1. - pow(f, 1.8)) * .92) * .32 * rad * 6.28318 / count); each = h3(vec3(ringId, floor(ang / 6.28318 * count + ringId*.5), 8.)) * .6 + .2; }
       if (inside > .5 && edge < 1.5 && edge > .4) { float along = abs(at.x) / half_.x > abs(at.y) / half_.y ? at.y : at.x; float p = abs(fract(along * .9) - .5) * 2.; gap = min(abs(edge - .45), abs(edge - 1.45)); gap = min(gap, abs((edge - .5) - (1. - p*p) * .8) * .6); each = .35; }
-      vec3 c = mix(vec3(.20,.125,.115), vec3(.36,.235,.19), each); c = mix(c, vec3(.42,.29,.23), smoothstep(.5, .85, grain) * .5);
+      vec3 worn = texture2D(stoneT, wp.xz*.37).rgb / vec3(.619,.441,.254); vec3 c = mix(vec3(.20,.125,.115), vec3(.36,.235,.19), each); c = mix(c, vec3(.42,.29,.23), smoothstep(.5, .85, grain) * .5) * mix(vec3(1.), worn*worn, .8);
+        if (inside < .5) { c = texture2D(pavingT, wp.xz*.24).rgb * vec3(.98,.92,1.15) * (.6 + .6*grain); gap = 9.; }
       float px = length(fwidth(wp.xz)), joint = smoothstep(.05 + px, .008, gap) * .05 / (.05 + px*.6); c = mix(c, vec3(.055,.045,.05), joint * .85);
       float moss = smoothstep(.52, .74, n3(wp*.55 + 3.)) * smoothstep(.22, .0, gap) + smoothstep(.9, .2, edge) * .5 * smoothstep(.45, .7, n3(wp*1.2)); c = mix(c, vec3(.115,.12,.065) * (.6 + grain), clamp(moss, 0., 1.) * .55);
       vec2 pc = floor(wp.xz * 4.), pf = fract(wp.xz * 4.) - .5 - (vec2(h3(vec3(pc, 1.)), h3(vec3(pc, 2.))) - .5) * .6; float pr = h3(vec3(pc, 4.)), pa = pr * 50.; pf = mat2(cos(pa), -sin(pa), sin(pa), cos(pa)) * pf;   // fallen petals
@@ -117,14 +121,18 @@ export async function buildWorld(scene, level) {
       wet = smoothstep(.50, .72, n3(vec3(wp.x*.35, 1., wp.z*.35) + 40.)) * (1. - petal) * .8; c *= mix(1., .62, wet);
       bump = bump * (1. - wet) + smoothstep(0., .07 + px, gap) * .035 + each * .01; diffuseColor.rgb = c;
     } else { float y = wp.y * 1.6, row = floor(y), u = (abs(N.x) > .5 ? wp.z : wp.x) * .55 + mod(row, 2.) * .5; float j = max(smoothstep(.44, .5, abs(fract(y) - .5)), smoothstep(.475, .5, abs(fract(u) - .5))); bump += (1. - j) * .04;
-      diffuseColor.rgb = vec3(.34,.21,.17) * (.6 + .6*grain) * (.85 + .3*h3(vec3(floor(u), row, 1.))) * (1. - .5*j) * mix(.45, 1., smoothstep(-2.0, .6, wp.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08,.11,.05), smoothstep(.5,.75,n3(wp*.9)) * .5 + smoothstep(-.6,-1.6,wp.y)*.5); }`, { relief: .05 });
-  const plain = painted({ color: 0xffffff }, "diffuseColor.rgb = mix(vec3(.32,.20,.165), vec3(.42,.29,.23), step(.5, N.y)) * (.55 + .7*grain) * mix(.5, 1., smoothstep(-2.0, 1., wp.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.12,.05), smoothstep(.52,.78,n3(wp*.8+5.)) * .55);", { relief: .07 });
+      diffuseColor.rgb = vec3(.34,.21,.17) * (.6 + .6*grain) * (.85 + .3*h3(vec3(floor(u), row, 1.))) * (1. - .5*j) * mix(.45, 1., smoothstep(-2.0, .6, wp.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08,.11,.05), smoothstep(.5,.75,n3(wp*.9)) * .5 + smoothstep(-.6,-1.6,wp.y)*.5); }`, { relief: .05, art: ["stone", "paving"] });
+  const plain = painted({ color: 0xffffff }, "vec3 q = tri(stoneT, wp*.4, N) / vec3(.619,.441,.254); bump += q.g*.03; diffuseColor.rgb = mix(vec3(.32,.20,.165), vec3(.42,.29,.23), step(.5, N.y)) * q*q * (.55 + .7*grain) * mix(.5, 1., smoothstep(-2.0, 1., wp.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.12,.05), smoothstep(.52,.78,n3(wp*.8+5.)) * .55);", { relief: .07, art: ["stone"] });
   const solid = (list, m) => { const o = new THREE.Mesh(mergeGeometries(list.map(g => { g.deleteAttribute("uv"); return g; })), m); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
   solid(floors, court); solid(walls, plain);
+  // a carved band of lotus petals and vines under the edge of every court
+  const band = []; for (const s of level.solids) if (["court", "arena", "landing", "pier", "bridge"].includes(s.kind)) for (const [w, x, z, turn] of [[s.w, 0, s.d / 2, 0], [s.w, 0, -s.d / 2, Math.PI], [s.d, s.w / 2, 0, Math.PI / 2], [s.d, -s.w / 2, 0, -Math.PI / 2]]) { const g = new THREE.PlaneGeometry(w, 1.4), n = Math.max(1, Math.round(w / 1.4)); g.attributes.uv.array.forEach((v, i, a) => { if (i % 2 === 0) a[i] = v * n; }); g.rotateY(turn); g.translate(s.x + x * 1.004 + Math.sign(x) * .02, s.top - 1.2, s.z + z * 1.004 + Math.sign(z) * .02); band.push(g); }
+  { const o = new THREE.Mesh(mergeGeometries(band), painted({ map: kit.carving }, "bump += diffuseColor.g * .10; diffuseColor.rgb = diffuseColor.rgb*diffuseColor.rgb * vec3(1.25,1.35,2.2) * (.55 + .5*grain) * mix(.4, 1., smoothstep(-2.0, .4, wp.y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08,.11,.05), smoothstep(.5,.75,n3(wp*.9)) * .45);", { relief: .04 })); o.receiveShadow = true; scene.add(o); }
 
   const lampAt = (x, y, z, far = false) => { put("diya", x, y, z, 0, 1.3); W.lamps.push({ x, y: y + .16, z, far }); };
   const torchAt = (x, y, z, s = 1, gate = false) => { put("torch", x, y, z, rand() * 6, s); W.torches.push({ x, y: y + 2.55 * s, z, s, gate }); };
-  const statue = (list, name, shade, lit = 0) => { const g = statues[name], m = painted({ map: g.material.map, roughness: .85 }, `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.33))), diffuseColor.rgb, .5) * ${shade} * (.7 + .5*grain);`, { relief: .03 }); m.emissive.setRGB(lit * .55, lit * .85, lit); m.emissiveMap = g.material.map; const o = new THREE.InstancedMesh(g.geometry, m, list.length); list.forEach(([x, y, z, turn, s = 1], i) => o.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), Q.setFromAxisAngle(UP, turn), new THREE.Vector3(s, s, s)))); o.computeBoundingSphere(); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+  const statue = (list, name, shade, lit = 0, keep = .5) => { const g = statues[name], m = painted({ map: g.material.map, roughness: .85 }, `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.33))), diffuseColor.rgb, ${keep.toFixed(2)}) * ${shade} * (.7 + .5*grain);`, { relief: .03 }); m.emissive.setRGB(lit * .55, lit * .85, lit); m.emissiveMap = g.material.map; const o = new THREE.InstancedMesh(g.geometry, m, list.length); list.forEach(([x, y, z, turn, s = 1], i) => o.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), Q.setFromAxisAngle(UP, turn), new THREE.Vector3(s, s, s)))); o.computeBoundingSphere(); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+  for (const t of level.things) if (t.name === "lamp-bearer") lampAt(t.x + Math.sin(t.turn) * .32, t.y + 1.34 * t.s, t.z + Math.cos(t.turn) * .32);
   const praying = [], elephants = [], W0 = level.waterY, falls = [];
 
   // ---- the edges of the courts
@@ -155,7 +163,9 @@ export async function buildWorld(scene, level) {
   }, tubs = [];
   island(-21, -30, 5.2, 1.4, "flameTree", .78, 5); island(-19, -5, 3.0, .2, "chhatri", 1.25); torchAt(-16.8, .3, -4, 1); torchAt(-20.4, .3, -2.4, 1);
   island(-18.5, -68, 4.4, 3.0, "flameTree", .62, 5); island(19, -95, 4.6, 3.2, "redTree", .66, 5);
-  island(24.5, -133, 5, 5.6, "redTree", .74, 0); island(-24.5, -133, 5, 5.6, "redTree", .74, 0); island(15, -36, 2.6, .4, "tree", .9);
+  island(24.5, -133, 5, 5.6, "redTree", .74, 0); island(-24.5, -133, 5, 5.6, "redTree", .74, 0); island(15, -36, 2.6, .4, "", .9);
+  const stand = (x, z, r, top) => { const g = new THREE.CylinderGeometry(r, r * 1.08, top - W0 + 3, 28).toNonIndexed(); g.translate(x, (top + W0 - 3) / 2, z); const e = new THREE.CylinderGeometry(r * 1.07, r * 1.07, .24, 28).toNonIndexed(); e.translate(x, top - .3, z); tubs.push(g, e); for (let i = 0; i < 5; i++) put(["fern", "flowers", "grass"][i % 3], x + Math.cos(i * 1.25 + 1) * r * .85, top - .05, z + Math.sin(i * 1.25 + 1) * r * .85, i, .7); };
+  stand(-11.9, -13.5, 1.7, 1.5); stand(-8.6, -76, 1.8, 3.7); stand(-9.8, -106, 1.7, 5.4); stand(9.8, -106, 1.7, 5.4); for (const k of [-1, 1]) stand(k * 9.6, -150, 3, 7.6);
   for (const k of [-1, 1]) for (const z of [-117, -125]) { const g = new THREE.CylinderGeometry(1.2, 1.4, 14, 20).toNonIndexed(); g.translate(k * 19.4, .4, z); tubs.push(g); praying.push([k * 19.4, 7.3, z, -k * 1.2, 1.15]); torchAt(k * 18.2, 7.2, z - 3.6, 1.1); }
   solid(tubs, plain);
 
@@ -221,9 +231,12 @@ export async function buildWorld(scene, level) {
 
   for (const [k, list] of Object.entries(heaps)) {
     const [name, , far] = k.split("|"); if (!kit[name]) { console.warn("no piece called", name); continue; }
-    const o = new THREE.InstancedMesh(kit[name], PLANTS.has(name) ? plant : stone, list.length); list.forEach((m, i) => o.setMatrixAt(i, m)); o.computeBoundingSphere(); o.castShadow = far === "0" && !["grass", "lotus", "diya"].includes(name); o.receiveShadow = far === "0"; scene.add(o);
+    const o = new THREE.InstancedMesh(kit[name], PLANTS.has(name) ? plant : name === "mesa" || name === "rocks" ? rock : name === "wallArch" ? arcade : stone, list.length); list.forEach((m, i) => o.setMatrixAt(i, m)); o.computeBoundingSphere(); o.castShadow = far === "0" && !["grass", "lotus", "diya"].includes(name); o.receiveShadow = far === "0"; scene.add(o);
   }
   statue(praying, "pray", ".85"); statue(elephants, "elephant", ".8");
+  for (const n of ["lion", "lamp-bearer", "naga", "bell", "urn"]) statue(level.things.filter(t => t.name === n).map(t => [t.x, t.y, t.z, t.turn, t.s]), n, n === "urn" || n === "bell" ? "1.1" : "1.6", 0, n === "urn" || n === "bell" ? .95 : .6);
+  statue([[-11.9, 1.5, -13.5, .9, 1], [-8.6, 3.7, -76, .8, 1.1], [-9.8, 5.4, -106, .7, 1], [9.8, 5.4, -106, -.7, 1]], "shrine", "1.0", 0, .85); statue([[15, .5, -36, 0, 1.35]], "fountain", "1.0", 0, .7);
+  statue([[-9.6, 7.6, -150, -Math.PI / 2 - .5, 1.7], [9.6, 7.6, -150, -Math.PI / 2 + .5, 1.7]], "nandi", "1.2", .12, .5);      // Nandi, looking up at his lord
 
   // ---- flames: small ones on the lamps, tall ones on the torches, always turned to the camera
   W.flames = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 8, 8).scale(1, 2.1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.2, .4), fog: false }), W.lamps.length); W.flames.frustumCulled = false;

@@ -28,7 +28,7 @@ await loadFigures(["devotee", "shiva", "sword", "bow", "brute", "gajasura"]);
 const devotee = new Actor(scene, "devotee", { glow: 0xffb070, scale: 1.08 }), iron = trishul(true); devotee.give(iron);
 const shiva = new Actor(scene, "shiva", { glow: 0x7fc0ff, scale: 1.3 }), golden = trishul(); golden.userData.size = 1.3; golden.scale.setScalar(1.3); shiva.give(golden);
 let hero = devotee, spear = iron, call = 0, cine = 0; const CINE = 4.2;                    // call: how fully Shiva is present
-const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.7, 26, 32, 1, true).translate(0, 13, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, t: { value: 0 } }, vertexShader: "varying vec2 u; varying float e; void main(){ u = uv; vec4 v = modelViewMatrix * vec4(position,1.); e = abs(dot(normalize(normalMatrix*normal), normalize(-v.xyz))); gl_Position = projectionMatrix * v; }", fragmentShader: "uniform float k, t; varying vec2 u; varying float e; void main(){ float s = .6 + .4*sin(u.x*60. + t*6.)*sin(u.x*23. - t*3.); gl_FragColor = vec4(vec3(.45,.8,1.5) * s * pow(e, 1.5) * pow(1. - u.y, 1.4) * k, 1.); }" })); scene.add(beam);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.7, 26, 32, 1, true).translate(0, 13, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, t: { value: 0 } }, vertexShader: "varying vec2 u; varying float e; void main(){ u = uv; vec4 v = modelViewMatrix * vec4(position,1.); e = abs(dot(normalize(normalMatrix*normal), normalize(-v.xyz))); gl_Position = projectionMatrix * v; }", fragmentShader: "uniform float k, t; varying vec2 u; varying float e; void main(){ float s = .6 + .4*sin(u.x*60. + t*6.)*sin(u.x*23. - t*3.); gl_FragColor = vec4(vec3(.45,.8,1.5) * s * pow(clamp(e, 0., 1.), 1.5) * pow(clamp(1. - u.y, 0., 1.), 1.4) * k, 1.); }" })); scene.add(beam);
 const aura = new THREE.PointLight(0x8fd0ff, 0, 16, 1.4); scene.add(aura);
 const foes = new Map(); let boss = null, bossSword = null;
 
@@ -56,9 +56,12 @@ const ENDING = [
 ];
 let mode = "title", pages = null, page = 0, shake = 0, slow = 0, time = 0, last = 0, wonAt = 0, hintUntil = 0;
 const card = $("#card"), text = $("#cardText"), go = $("#go");
-const showCard = (title, body, button, art) => { card.hidden = false; card.querySelector("h1").textContent = title; card.querySelector("h1").hidden = !title; text.textContent = body; go.textContent = button; card.style.backgroundImage = art ? `linear-gradient(#0b103000 45%, #0b1030ee 88%), url(assets/art/${art}.jpg)` : ""; card.classList.toggle("story", !!art); go.focus({ preventScroll: true }); };
+const FILM = { story1: ["boon", 24], gajasura: ["kashi", 66], lamp: ["lamp", 62], call: ["call", 60], story3: ["hide", 42], ending: ["lamps", 38] }, film = $("#film"), reels = {}; let showing = "";      // and where to look on a tall screen, in per cent
+const fetchFilms = names => names.forEach(n => { const f = FILM[n][0]; reels[f] ||= `assets/films/${f}.mp4`; fetch(reels[f]).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { reels[f] = URL.createObjectURL(b); }).catch(() => {}); });
+const roll = art => { if (art === showing) return; showing = art || ""; film.classList.remove("on"); film.pause(); if (!art) return; const [f, x] = FILM[art]; film.style.objectPosition = `${x}% 50%`; card.style.backgroundPosition = `${x}% 12%`; film.src = reels[f] || `assets/films/${f}.mp4`; film.onplaying = () => film.classList.add("on"); film.play().catch(() => {}); };
+const showCard = (title, body, button, art) => { card.hidden = false; roll(art); card.querySelector("h1").textContent = title; card.querySelector("h1").hidden = !title; text.textContent = body; go.textContent = button; card.style.backgroundImage = art ? `url(assets/art/${art}.jpg)` : ""; card.classList.toggle("story", !!art); go.focus({ preventScroll: true }); };
 const tell = (list, then) => { pages = { list, then }; page = 0; mode = "story"; $("#hud").hidden = true; showCard("", list[0][1], "Next", list[0][0]); };
-const play = () => { mode = "playing"; card.hidden = true; $("#hud").hidden = false; $("#touch").hidden = !isTouch; go.blur(); };
+const play = () => { mode = "playing"; roll(""); card.hidden = true; $("#hud").hidden = false; $("#touch").hidden = !isTouch; go.blur(); };
 let pressedAt = -1000;
 function press() {
   if (performance.now() - pressedAt < 350) return; pressedAt = performance.now(); sound.start(); sound.play("page");
@@ -94,7 +97,7 @@ function hear(e) {
   if (e.type === "shiva") { sound.play("rings"); shake = .9; slow = .25; wave(p.x, p.y, p.z, 9, 0x8fd4ff, .9); wave(p.x, p.y + .1, p.z, 6, 0xffffff, .6); burst(p.x, p.y + 1.4, p.z, 110, 0xa8dcff, 6, 3, 1.3); if (!hear.called) { hear.called = true; tell(CALLED, play); } hint(game.boss.act === "last" ? say("Throw the trishul: K", "Throw the trishul") : "Shiva is with you. The boon cannot turn his blows.", 5); }
   if (e.type === "leave") { burst(p.x, p.y + 1.2, p.z, 70, 0xa8dcff, 3, 3, 1.2); }
   if (e.type === "rings") { hint("The moon and the river are whole."); shake = .4; }
-  if (e.type === "boss") { boss = new Actor(scene, "gajasura", { glow: 0xff7a2a, scale: 1.2 }); bossSword = sword(3, 0xd6c08a); boss.give(bossSword); $("#bossBar").hidden = false;  shake = .6; sound.music("battle"); cine = CINE; $("#touch [data-key=drum]").textContent = "Shiva"; }
+  if (e.type === "boss") { fetchFilms(["call", "story3", "ending"]); boss = new Actor(scene, "gajasura", { glow: 0xff7a2a, scale: 1.2 }); bossSword = sword(3, 0xd6c08a); boss.give(bossSword); $("#bossBar").hidden = false;  shake = .6; sound.music("battle"); cine = CINE; $("#touch [data-key=drum]").textContent = "Shiva"; }
   if (e.type === "bossPhase") { shake = .8; burst(game.boss.x, 10, game.boss.z, 80, 0xff5a2a, 7, 3, 1); }
   if (e.type === "last") hint(p.shiva ? say("End it. Throw the trishul: K", "End it. Throw the trishul") : say("Only Shiva can end this. Call him: F", "Only Shiva can end this. Call him"), 60);
   if (e.type === "won") { wonAt = time; shake = 1; slow = .4; hear.called = false; $("#hint").classList.remove("on"); $("#bossBar").hidden = true; sound.music("dawn"); }
@@ -134,10 +137,10 @@ function draw(dt) {
   if (present && Math.random() < dt * 40) burst(p.x + (Math.random() - .5) * 1.4, p.y + Math.random() * 2.4, p.z + (Math.random() - .5), 1, 0x9fd8ff, .6, 1.4, .8);
   hero.root.position.set(p.x, p.y, p.z); const g = Math.atan2(Math.sin(p.facing - hero.root.rotation.y), Math.cos(p.facing - hero.root.rotation.y)); hero.root.rotation.y += g * (1 - Math.exp(-dt * 18));
   if (mode === "title") hero.root.rotation.y = -2.5;
-  poseShiva(hero, p, time, dt); hero.settle(); if (!present) hero.root.visible = !(p.safe > .1 && p.hurtTime <= 0 && !p.dash && !p.drum && mode === "playing" && Math.sin(time * 34) > .55);
+  poseShiva(hero, p, time, dt, g); hero.settle(); if (!present) hero.root.visible = !(p.safe > .1 && p.hurtTime <= 0 && !p.dash && !p.drum && mode === "playing" && Math.sin(time * 34) > .55);
   if (p.trishul) { const t = p.trishul; spear.position.set(t.x, t.y, t.z); spear.rotation.set(Math.PI / 2, 0, 0); spear.rotation.order = "YXZ"; spear.rotation.y = Math.atan2(t.dx, t.dz); spear.rotation.z = time * 22; if (Math.random() < .7) burst(t.x, t.y, t.z, 1, 0xffd27a, .5, 0, .4); }
   else spear.rotation.order = "XYZ";
-  const a = p.attack; slash.visible = !!a && a.t > a.move.from * .7;
+  const a = p.attack; slash.visible = !!a && a.t > a.move.from * .7 && (a.step < 2 || hero === shiva); if (a && a.step === 2 && hero !== shiva && a.t > .27 && !a.struck) { a.struck = true; const x = p.x + Math.sin(p.facing) * 1.5, z = p.z + Math.cos(p.facing) * 1.5; wave(x, p.y, z, 3, 0xffc070, .4); burst(x, p.y + .2, z, 22, 0xe0b080, 4, 2.5, .5); shake = Math.max(shake, .28); }
   if (slash.visible) { const k = (a.t - a.move.from * .7) / (a.move.to - a.move.from * .7 + .1); slash.position.set(p.x, p.y + 1.1, p.z); slash.scale.setScalar(a.step === 2 ? 1.25 : 1); slash.rotation.set(-Math.PI / 2, 0, 0); slash.rotation.order = "YXZ"; slash.rotation.y = p.facing + Math.PI / 2 - 1.3 + Math.PI; slash.scale.y *= a.step === 1 ? -1 : 1; if (a.step === 1) slash.rotation.y += 2.6 - Math.PI * 0; slash.material.uniforms.k.value = k * 1.7; slash.material.uniforms.a.value = Math.max(0, 1.3 - k * .9); }
   const under = p.ground ? null : game.floor(p.x, p.z, p.y + .1, .15); mark.visible = under !== null; if (mark.visible) mark.position.set(p.x, under + .04, p.z);
 
@@ -190,5 +193,5 @@ addEventListener("keydown", e => { if (e.code === "Enter" && !card.hidden && doc
 document.addEventListener("visibilitychange", () => { sound.hush(document.hidden); if (document.hidden && mode === "playing") { mode = "paused"; showCard("Paused", "", "Go on"); } });
 let frames = 0, spent = 0;
 renderer.setAnimationLoop(t => { const gap = t - last, dt = Math.min(.05, gap / 1000 || .016); last = t; if (gap < 250) { frames++; spent += gap; } if (frames >= 90) { if (spent / frames > 24 && sharp > .55) { sharp *= .82; fit(); } frames = spent = 0; } step(dt); composer.render(); });
-showCard("Krittivasa", "The Night of Kashi", "Begin"); go.disabled = false; document.body.classList.add("ready");
+showCard("Krittivasa", "The Night of Kashi", "Begin"); go.disabled = false; fetchFilms(["story1", "gajasura", "lamp"]); document.body.classList.add("ready");
 window.KV = { game, auto: null, step, draw, press, get mode() { return mode; }, camera, renderer, composer, get hero() { return hero; }, W };             // for the tests
